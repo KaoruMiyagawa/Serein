@@ -1,5 +1,9 @@
 # Serein · 沉沦
 
+<p align="center">
+  <strong>中文</strong> | <a href="./README.en.md">English</a>
+</p>
+
 > 沉沦 —— 一个只属于两个人的私密情侣日常空间。
 
 Serein 是一个面向情侣的私人 Web / PWA 应用，强调简洁、私密、温柔、无广告和低打扰。它用于记录两个人的日常打卡与寄语、今日心情、重要纪念日、图文回忆时间线与私密实时聊天。
