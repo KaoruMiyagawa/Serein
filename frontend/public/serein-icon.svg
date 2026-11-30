@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbf7f1"/>
+      <stop offset="100%" stop-color="#ede0d2"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#e4a992" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#e4a992" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="120" height="120" fill="url(#bgA)" shape-rendering="auto"/>
+  <rect width="120" height="120" fill="url(#glowA)" shape-rendering="auto"/>
+  <g transform="translate(15, 13) scale(4.5)">
+    <rect x="14" y="14" width="2" height="1" fill="#b8654e"/>
+    <rect x="15" y="13" width="2" height="1" fill="#b8654e"/>
+    <rect x="16" y="11" width="1" height="2" fill="#b8654e"/>
+    <rect x="5" y="4" width="2" height="2" fill="#c9745d"/>
+    <rect x="6" y="5" width="1" height="1" fill="#f3c4b6"/>
+    <rect x="12" y="4" width="2" height="2" fill="#c9745d"/>
+    <rect x="12" y="5" width="1" height="1" fill="#f3c4b6"/>
+    <rect x="5" y="6" width="9" height="5" fill="#d9876c"/>
+    <rect x="4" y="7" width="11" height="3" fill="#d9876c"/>
+    <rect x="8" y="6" width="1" height="1" fill="#b35f48"/>
+    <rect x="10" y="6" width="1" height="1" fill="#b35f48"/>
+    <rect x="5" y="11" width="9" height="5" fill="#d9876c"/>
+    <rect x="8" y="12" width="3" height="3" fill="#fff4e8"/>
+    <rect x="6" y="16" width="2" height="1" fill="#fff4e8"/>
+    <rect x="11" y="16" width="2" height="1" fill="#fff4e8"/>
+    <rect x="6" y="8" width="1" height="2" fill="#2b211c"/>
+    <rect x="12" y="8" width="1" height="2" fill="#2b211c"/>
+    <rect x="5" y="9" width="1" height="1" fill="#f3b6a6"/>
+    <rect x="13" y="9" width="1" height="1" fill="#f3b6a6"/>
+    <rect x="9" y="9" width="1" height="1" fill="#b85b4c"/>
+  </g>
+</svg>
