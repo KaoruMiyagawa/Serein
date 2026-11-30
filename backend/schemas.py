@@ -62,11 +62,17 @@ class SpaceResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DailyCheckInInput(BaseModel):
+    note: str | None = Field(default=None, max_length=200)
+
+
 class DailyCheckInResponse(BaseModel):
-    # 前端只需要知道今天两个人各自是否完成打卡。
+    # 返回今天两个人各自是否完成打卡及打卡寄语。
     check_in_date: str
     my_checked_in: bool
     partner_checked_in: bool
+    my_note: str | None = None
+    partner_note: str | None = None
 
 
 class AnniversaryCreate(BaseModel):

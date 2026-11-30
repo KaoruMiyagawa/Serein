@@ -491,9 +491,49 @@
 }
 
 .hero-desc {
-  margin: 10px 0 18px;
+  margin: 10px 0 14px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.88);
+}
+
+.hero-notes {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.hero-note-pill {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.hero-checkin-form {
+  display: grid;
+  gap: 10px;
+}
+
+.hero-note-input {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12px;
+  outline: none;
+}
+
+.hero-note-input::placeholder {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.hero-note-input:focus {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .hero-action-btn {
@@ -805,7 +845,38 @@
 
 .timeline-section {
   display: grid;
-  gap: 14px;
+  gap: 12px;
+}
+
+.month-filter-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.month-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.month-pill {
+  padding: 6px 12px;
+  border: 1px solid var(--s-border);
+  border-radius: 999px;
+  background: var(--s-surface);
+  color: var(--s-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.month-pill.active {
+  border-color: var(--s-accent);
+  background: var(--s-accent);
+  color: #fff;
+  font-weight: 500;
 }
 
 .timeline-list {

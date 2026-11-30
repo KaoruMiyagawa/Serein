@@ -55,6 +55,7 @@ class DailyCheckIn(Base):
     space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     check_in_date: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 

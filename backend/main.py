@@ -1,19 +1,21 @@
 import os
 import secrets
 import string
+from collections import defaultdict
 from datetime import date
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from sqlalchemy import and_, inspect, or_, select, text
 from sqlalchemy.orm import Session
 
-from auth import create_access_token, get_current_user
-from database import Base, engine, get_db
+from auth import create_access_token, get_current_user, get_user_from_token
+from database import Base, SessionLocal, engine, get_db
 import models  # noqa: F401
 from models import Anniversary, CoupleSpace, DailyCheckIn, Memory, Message, Mood, SpaceMember, User
 from schemas import (
@@ -21,6 +23,7 @@ from schemas import (
     AnniversaryResponse,
     AnniversaryUpdate,
     AuthInput,
+    DailyCheckInInput,
     DailyCheckInResponse,
     MemoryCreate,
     MemoryResponse,
@@ -77,10 +80,91 @@ app.add_middleware(
 # 根据 models.py 自动创建还不存在的数据库表。
 Base.metadata.create_all(bind=engine)
 
-# create_all 不会修改已经存在的表，所以给旧版 memories 表补上图片地址字段。
-if "image_url" not in {column["name"] for column in inspect(engine).get_columns("memories")}:
+# create_all 不会修改已经存在的表，所以给旧版表补上新增字段。
+inspector = inspect(engine)
+if "image_url" not in {column["name"] for column in inspector.get_columns("memories")}:
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE memories ADD COLUMN image_url VARCHAR(500) NULL"))
+if "note" not in {column["name"] for column in inspector.get_columns("daily_check_ins")}:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE daily_check_ins ADD COLUMN note VARCHAR(200) NULL"))
+
+
+class SpaceConnectionManager:
+    """按情侣空间维护 WebSocket 实时连接，用于推送留言、打卡、心情和在线状态。"""
+
+    def __init__(self) -> None:
+        self._connections: dict[int, list[tuple[int, WebSocket]]] = defaultdict(list)
+
+    async def connect(self, space_id: int, user_id: int, websocket: WebSocket) -> None:
+        await websocket.accept()
+        self._connections[space_id].append((user_id, websocket))
+        await self.broadcast_presence(space_id)
+
+    async def disconnect(self, space_id: int, user_id: int, websocket: WebSocket) -> None:
+        entries = self._connections.get(space_id, [])
+        self._connections[space_id] = [
+            item for item in entries if item[1] is not websocket
+        ]
+        if not self._connections[space_id]:
+            self._connections.pop(space_id, None)
+        else:
+            await self.broadcast_presence(space_id)
+
+    def online_user_ids(self, space_id: int) -> list[int]:
+        return sorted({uid for uid, _ in self._connections.get(space_id, [])})
+
+    async def broadcast(self, space_id: int, payload: dict[str, Any]) -> None:
+        entries = list(self._connections.get(space_id, []))
+        dead: list[WebSocket] = []
+        for _, ws in entries:
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        if dead:
+            self._connections[space_id] = [
+                item for item in self._connections.get(space_id, []) if item[1] not in dead
+            ]
+
+    async def broadcast_presence(self, space_id: int) -> None:
+        await self.broadcast(
+            space_id,
+            {"type": "presence", "online_user_ids": self.online_user_ids(space_id)},
+        )
+
+
+ws_manager = SpaceConnectionManager()
+
+
+@app.websocket("/ws/spaces")
+async def space_websocket(websocket: WebSocket):
+    token = websocket.query_params.get("token", "")
+    db = SessionLocal()
+    try:
+        user = get_user_from_token(token, db)
+        if not user:
+            await websocket.close(code=4401)
+            return
+        space = get_user_space(db, user.id)
+        if not space:
+            await websocket.close(code=4404)
+            return
+        space_id = space.id
+        user_id = user.id
+    finally:
+        db.close()
+
+    await ws_manager.connect(space_id, user_id, websocket)
+    try:
+        while True:
+            text_data = await websocket.receive_text()
+            if text_data == "ping":
+                await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        await ws_manager.disconnect(space_id, user_id, websocket)
+    except Exception:
+        await ws_manager.disconnect(space_id, user_id, websocket)
 
 
 @app.get("/")
@@ -253,22 +337,33 @@ def today_check_in(user: User = Depends(get_current_user), db: Session = Depends
             and_(DailyCheckIn.space_id == space.id, DailyCheckIn.check_in_date == today)
         )
     ).all()
-    checked_user_ids = {record.user_id for record in records}
+    my_record = next((record for record in records if record.user_id == user.id), None)
+    partner_record = next((record for record in records if record.user_id != user.id), None)
     return DailyCheckInResponse(
         check_in_date=today.isoformat(),
-        my_checked_in=user.id in checked_user_ids,
-        partner_checked_in=any(member.user_id != user.id for member in space.members if member.user_id in checked_user_ids),
+        my_checked_in=my_record is not None,
+        partner_checked_in=partner_record is not None,
+        my_note=my_record.note if my_record else None,
+        partner_note=partner_record.note if partner_record else None,
     )
 
 
 @app.post("/checkins/today", response_model=DailyCheckInResponse, status_code=status.HTTP_201_CREATED)
-def complete_today_check_in(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    # 打卡前先检查今天是否已经打过，避免重复写入。
+async def complete_today_check_in(
+    payload: DailyCheckInInput | None = Body(default=None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # 每天一条打卡记录；若今天已打卡，则允许修改打卡寄语。
     space = get_user_space(db, user.id)
     if not space:
         raise HTTPException(status_code=404, detail="请先加入情侣空间")
 
     today = date.today()
+    note_value = payload.note.strip() if payload and payload.note is not None else None
+    if note_value == "":
+        note_value = None
+
     existing = db.scalar(
         select(DailyCheckIn).where(
             and_(
@@ -278,11 +373,17 @@ def complete_today_check_in(user: User = Depends(get_current_user), db: Session 
             )
         )
     )
-    if not existing:
-        db.add(DailyCheckIn(space_id=space.id, user_id=user.id, check_in_date=today))
+    if existing:
+        if payload is not None:
+            existing.note = note_value
+            db.commit()
+    else:
+        db.add(DailyCheckIn(space_id=space.id, user_id=user.id, check_in_date=today, note=note_value))
         db.commit()
 
-    return today_check_in(user, db)
+    response = today_check_in(user, db)
+    await ws_manager.broadcast(space.id, {"type": "checkin", "user_id": user.id})
+    return response
 
 
 @app.get("/anniversaries/me", response_model=list[AnniversaryResponse])
@@ -377,7 +478,7 @@ def my_messages(user: User = Depends(get_current_user), db: Session = Depends(ge
 
 
 @app.post("/messages", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
-def create_message(
+async def create_message(
     payload: MessageCreate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -390,6 +491,8 @@ def create_message(
     db.add(message)
     db.commit()
     db.refresh(message)
+    serialized = MessageResponse.model_validate(message).model_dump(mode="json")
+    await ws_manager.broadcast(space.id, {"type": "message", "data": serialized})
     return message
 
 
@@ -404,7 +507,7 @@ def today_moods(user: User = Depends(get_current_user), db: Session = Depends(ge
 
 
 @app.post("/moods/today", response_model=MoodResponse)
-def save_today_mood(
+async def save_today_mood(
     payload: MoodCreate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -432,6 +535,7 @@ def save_today_mood(
         db.add(mood)
     db.commit()
     db.refresh(mood)
+    await ws_manager.broadcast(space.id, {"type": "mood", "user_id": user.id})
     return mood
 
 

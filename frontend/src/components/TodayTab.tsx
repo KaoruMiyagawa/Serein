@@ -31,7 +31,7 @@ type TodayTabProps = {
   messages: SpaceMessage[]
   unreadMessages: number
   isSubmitting: boolean
-  onCheckIn: () => Promise<void>
+  onCheckIn: (note: string) => Promise<void>
   onSaveMood: (moodType: string, note: string) => Promise<void>
   onJumpTab: (tab: TabKey) => void
 }
@@ -49,6 +49,7 @@ export function TodayTab({
   onSaveMood,
   onJumpTab,
 }: TodayTabProps) {
+  const [checkInNote, setCheckInNote] = useState('')
   const [noteInput, setNoteInput] = useState('')
   const [showSparkles, setShowSparkles] = useState(false)
 
@@ -68,11 +69,15 @@ export function TodayTab({
   const daysTogether = firstAnniversary ? Math.max(0, getDaysFromAnniversary(firstAnniversary.anniversary_date)) : null
   const latestMessage = messages[0]
 
-  async function handleCheckInClick() {
-    if (myChecked || isSubmitting) return
-    setShowSparkles(true)
-    window.setTimeout(() => setShowSparkles(false), 900)
-    await onCheckIn()
+  async function handleCheckInSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (isSubmitting) return
+    if (!myChecked) {
+      setShowSparkles(true)
+      window.setTimeout(() => setShowSparkles(false), 900)
+    }
+    await onCheckIn(checkInNote.trim())
+    setCheckInNote('')
   }
 
   async function handleMoodChipClick(moodType: string) {
@@ -147,20 +152,38 @@ export function TodayTab({
                 ? '另一半已经完成打卡，正等你呢'
                 : '点一下，把今天记在彼此的日子里'}
         </p>
-        <button
-          className={`hero-action-btn ${myChecked ? 'done' : ''}`}
-          type="button"
-          onClick={handleCheckInClick}
-          disabled={isSubmitting || myChecked}
-        >
-          {bothDone
-            ? '✓ 今日已共同完成'
-            : myChecked
-              ? '✓ 我已完成今日打卡'
-              : isSubmitting
-                ? '点亮中…'
+
+        {(todayCheckIn?.my_note || todayCheckIn?.partner_note) && (
+          <div className="hero-notes">
+            {todayCheckIn.my_note && <div className="hero-note-pill">我：{todayCheckIn.my_note}</div>}
+            {todayCheckIn.partner_note && <div className="hero-note-pill">TA：{todayCheckIn.partner_note}</div>}
+          </div>
+        )}
+
+        <form className="hero-checkin-form" onSubmit={handleCheckInSubmit}>
+          <input
+            className="hero-note-input"
+            value={checkInNote}
+            onChange={(event) => setCheckInNote(event.target.value)}
+            placeholder={myChecked ? '想修改今天的打卡寄语？写在这里…' : '顺手写一句今天的打卡寄语（可选）…'}
+            maxLength={200}
+          />
+          <button
+            className={`hero-action-btn ${myChecked && !checkInNote.trim() ? 'done' : ''}`}
+            type="submit"
+            disabled={isSubmitting || (myChecked && !checkInNote.trim())}
+          >
+            {isSubmitting
+              ? '点亮中…'
+              : myChecked
+                ? checkInNote.trim()
+                  ? '更新打卡寄语'
+                  : bothDone
+                    ? '✓ 今日已共同完成'
+                    : '✓ 我已完成今日打卡'
                 : '轻点，一起点亮今天'}
-        </button>
+          </button>
+        </form>
       </section>
 
       {/* 情绪徽章选择 */}

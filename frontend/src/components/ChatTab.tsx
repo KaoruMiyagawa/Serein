@@ -5,11 +5,20 @@ import type { SpaceMessage, User } from '../types'
 type ChatTabProps = {
   user: User
   messages: SpaceMessage[]
+  partnerOnline: boolean
+  wsConnected: boolean
   isSubmitting: boolean
   onSendMessage: (content: string) => Promise<void>
 }
 
-export function ChatTab({ user, messages, isSubmitting, onSendMessage }: ChatTabProps) {
+export function ChatTab({
+  user,
+  messages,
+  partnerOnline,
+  wsConnected,
+  isSubmitting,
+  onSendMessage,
+}: ChatTabProps) {
   const [draft, setDraft] = useState('')
   const endRef = useRef<HTMLDivElement | null>(null)
 
@@ -32,7 +41,13 @@ export function ChatTab({ user, messages, isSubmitting, onSendMessage }: ChatTab
     <div className="chat-view">
       <header className="chat-header">
         <h1 className="serif-display">只属于你们的对话</h1>
-        <p>● 私密空间已连接</p>
+        <p className={partnerOnline ? 'is-online' : ''}>
+          {partnerOnline
+            ? '● 另一半此刻在线'
+            : wsConnected
+              ? '● 实时通道已连接'
+              : '○ 正在连接实时通道…'}
+        </p>
       </header>
 
       <div className="chat-stream">

@@ -6,6 +6,7 @@ import {
   TOKEN_STORAGE_KEY,
   apiRequest,
   getAutoAtmosphere,
+  getWebSocketUrl,
   parseUtcTimestamp,
 } from './api'
 import { AuthFormView, SpaceBindView } from './components/AuthView'
@@ -72,9 +73,16 @@ function App() {
   const [toast, setToast] = useState<ToastState>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [petSignal, setPetSignal] = useState<PetSignal>({ id: 0, text: '', expression: 'awake' })
+  const [wsConnected, setWsConnected] = useState(false)
+  const [partnerOnline, setPartnerOnline] = useState(false)
 
   const toastTimerRef = useRef<number | null>(null)
+  const activeTabRef = useRef<TabKey>(activeTab)
   const activeAtmosphere: TimeAtmosphere = atmospherePref === 'auto' ? autoAtmosphere : atmospherePref
+
+  useEffect(() => {
+    activeTabRef.current = activeTab
+  }, [activeTab])
 
   const showToast = useCallback((text: string, isError = false) => {
     setToast({ text, isError })
@@ -142,9 +150,95 @@ function App() {
       .catch(() => localStorage.removeItem(TOKEN_STORAGE_KEY))
   }, [loadSpace])
 
-  // 每 5 秒刷新留言并在非聊天页统计未读数
+  // WebSocket 实时通道：实时接收对方留言、在线状态、打卡和心情更新
   useEffect(() => {
     if (!user || !space) return
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+
+    let disposed = false
+    let ws: WebSocket | null = null
+    let reconnectTimer: number | null = null
+    let pingTimer: number | null = null
+    let attempt = 0
+
+    const connect = () => {
+      if (disposed) return
+      ws = new WebSocket(getWebSocketUrl(token))
+
+      ws.onopen = () => {
+        if (disposed) return
+        attempt = 0
+        setWsConnected(true)
+        pingTimer = window.setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send('ping')
+          }
+        }, 25_000)
+      }
+
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data)
+          if (payload.type === 'presence' && Array.isArray(payload.online_user_ids)) {
+            setPartnerOnline(payload.online_user_ids.some((uid: number) => uid !== user.id))
+          } else if (payload.type === 'message' && payload.data) {
+            const incoming: SpaceMessage = payload.data
+            setMessages((current) =>
+              current.some((item) => item.id === incoming.id) ? current : [incoming, ...current],
+            )
+            if (incoming.user_id !== user.id && activeTabRef.current !== 'chat') {
+              setUnreadMessages((count) => count + 1)
+              triggerPet('收到一条新悄悄话 💌', 'happy')
+            }
+          } else if (payload.type === 'checkin') {
+            apiRequest<TodayCheckIn>('/checkins/today', {}, token)
+              .then((data) => {
+                setTodayCheckIn(data)
+                if (payload.user_id !== user.id) {
+                  triggerPet('另一半刚刚完成今日打卡啦 ✨', 'happy')
+                }
+              })
+              .catch(() => {})
+          } else if (payload.type === 'mood') {
+            apiRequest<Mood[]>('/moods/today', {}, token)
+              .then((data) => setMoods(data))
+              .catch(() => {})
+          }
+        } catch {
+          // 忽略无法解析的帧
+        }
+      }
+
+      ws.onclose = () => {
+        setWsConnected(false)
+        setPartnerOnline(false)
+        if (pingTimer) window.clearInterval(pingTimer)
+        if (!disposed) {
+          const delay = Math.min(10_000, 1200 * 2 ** attempt)
+          attempt += 1
+          reconnectTimer = window.setTimeout(connect, delay)
+        }
+      }
+
+      ws.onerror = () => {
+        ws?.close()
+      }
+    }
+
+    connect()
+
+    return () => {
+      disposed = true
+      if (pingTimer) window.clearInterval(pingTimer)
+      if (reconnectTimer) window.clearTimeout(reconnectTimer)
+      ws?.close()
+    }
+  }, [user, space, triggerPet])
+
+  // 仅在 WebSocket 未连接时启用 5 秒兜底轮询
+  useEffect(() => {
+    if (!user || !space || wsConnected) return
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
 
@@ -170,7 +264,7 @@ function App() {
 
     const timer = window.setInterval(refreshMessages, 5000)
     return () => window.clearInterval(timer)
-  }, [user, space, activeTab])
+  }, [user, space, activeTab, wsConnected])
 
   useEffect(() => {
     if (!user || activeTab !== 'chat') return
@@ -282,18 +376,29 @@ function App() {
     }
   }
 
-  async function handleCheckIn() {
+  async function handleCheckIn(note: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
+    const wasChecked = Boolean(todayCheckIn?.my_checked_in)
     setIsSubmitting(true)
     try {
-      const data = await apiRequest<TodayCheckIn>('/checkins/today', { method: 'POST' }, token)
-      setTodayCheckIn(data)
-      showToast('今日打卡已完成')
-      triggerPet(
-        data.partner_checked_in ? '耶！今天也一起完成打卡啦 ✨' : '打卡成功，等另一半也来点亮吧',
-        'happy',
+      const data = await apiRequest<TodayCheckIn>(
+        '/checkins/today',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note: note || null }),
+        },
+        token,
       )
+      setTodayCheckIn(data)
+      showToast(wasChecked ? '打卡寄语已更新' : '今日打卡已完成')
+      if (!wasChecked) {
+        triggerPet(
+          data.partner_checked_in ? '耶！今天也一起完成打卡啦 ✨' : '打卡成功，等另一半也来点亮吧',
+          'happy',
+        )
+      }
     } catch (requestError) {
       showToast(requestError instanceof Error ? requestError.message : '打卡失败', true)
     } finally {
@@ -488,7 +593,9 @@ function App() {
         },
         token,
       )
-      setMessages((current) => [data, ...current])
+      setMessages((current) =>
+        current.some((item) => item.id === data.id) ? current : [data, ...current],
+      )
       triggerPet('悄悄话已经送达啦 💌', 'happy')
     } catch (requestError) {
       showToast(requestError instanceof Error ? requestError.message : '留言发送失败', true)
@@ -692,6 +799,8 @@ function App() {
               <ChatTab
                 user={user}
                 messages={messages}
+                partnerOnline={partnerOnline}
+                wsConnected={wsConnected}
                 isSubmitting={isSubmitting}
                 onSendMessage={handleSendMessage}
               />

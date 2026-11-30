@@ -20,6 +20,8 @@ export type TodayCheckIn = {
   check_in_date: string
   my_checked_in: boolean
   partner_checked_in: boolean
+  my_note: string | null
+  partner_note: string | null
 }
 
 export type Anniversary = {

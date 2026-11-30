@@ -43,6 +43,7 @@ export function RecordsTab({
   const [previewUrl, setPreviewUrl] = useState('')
   const [lightboxUrl, setLightboxUrl] = useState('')
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null)
+  const [selectedMonth, setSelectedMonth] = useState<string>('all')
 
   useEffect(() => {
     if (!previewUrl) return
@@ -54,6 +55,21 @@ export function RecordsTab({
   const firstAnniversary = anniversaries[0]
   const coverDays = firstAnniversary ? Math.max(0, getDaysFromAnniversary(firstAnniversary.anniversary_date)) : null
   const isEditing = editingId !== null
+
+  const availableMonths = Array.from(
+    new Set(memories.map((item) => item.memory_date.slice(0, 7)).filter(Boolean)),
+  ).sort((a, b) => b.localeCompare(a))
+
+  const activeMonth = selectedMonth !== 'all' && availableMonths.includes(selectedMonth) ? selectedMonth : 'all'
+  const visibleMemories =
+    activeMonth === 'all'
+      ? memories
+      : memories.filter((item) => item.memory_date.startsWith(activeMonth))
+
+  function formatMonthLabel(ym: string) {
+    const [year, month] = ym.split('-')
+    return `${year}年${Number(month)}月`
+  }
 
   function openCreateSheet(mode: 'memory' | 'anniversary' = 'memory') {
     setEditingId(null)
@@ -226,15 +242,37 @@ export function RecordsTab({
       <section className="timeline-section">
         <div className="panel-head">
           <span>回忆时间线</span>
-          <small>共 {memories.length} 条</small>
+          <small>共 {visibleMemories.length} 条</small>
         </div>
 
-        {memories.length === 0 ? (
+        {availableMonths.length > 0 && (
+          <div className="month-filter-bar" role="tablist" aria-label="按月份筛选回忆">
+            <button
+              type="button"
+              className={`month-pill ${activeMonth === 'all' ? 'active' : ''}`}
+              onClick={() => setSelectedMonth('all')}
+            >
+              全部
+            </button>
+            {availableMonths.map((ym) => (
+              <button
+                key={ym}
+                type="button"
+                className={`month-pill ${activeMonth === ym ? 'active' : ''}`}
+                onClick={() => setSelectedMonth(ym)}
+              >
+                {formatMonthLabel(ym)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {visibleMemories.length === 0 ? (
           <div className="s-card empty-hint">时间线还空着，点左下角「记一笔」收藏第一段回忆</div>
         ) : (
           <div className="timeline-list">
             <div className="timeline-line" aria-hidden="true" />
-            {memories.map((item) => {
+            {visibleMemories.map((item) => {
               const deleteKey = `memory-${item.id}`
               return (
                 <article className="s-card timeline-card" key={item.id}>

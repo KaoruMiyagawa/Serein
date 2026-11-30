@@ -7,6 +7,11 @@ export const API_BASE_URL = (
 export const TOKEN_STORAGE_KEY = 'chenlun_access_token'
 export const ATMOSPHERE_STORAGE_KEY = 'chenlun_atmosphere_pref'
 
+export function getWebSocketUrl(token: string): string {
+  const wsBase = API_BASE_URL.replace(/^http/i, 'ws')
+  return `${wsBase}/ws/spaces?token=${encodeURIComponent(token)}`
+}
+
 export function parseUtcTimestamp(value: string): number {
   if (!value) return Number.NaN
   const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)

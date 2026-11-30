@@ -33,26 +33,29 @@ def create_access_token(user_id: int) -> str:
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
+def get_user_from_token(token: str, db: Session) -> User | None:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = payload.get("sub")
+        if not user_id:
+            return None
+        parsed_id = int(user_id)
+    except (JWTError, ValueError):
+        return None
+
+    return db.scalar(select(User).where(User.id == parsed_id))
+
+
 def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> User:
     # 解析令牌，并根据其中的用户编号查询当前用户。
-    credentials_error = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="登录状态无效或已过期",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("sub")
-        if not user_id:
-            raise credentials_error
-    except (JWTError, ValueError):
-        raise credentials_error
-
-    user = db.scalar(select(User).where(User.id == int(user_id)))
+    user = get_user_from_token(token, db)
     if not user:
-        raise credentials_error
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="登录状态无效或已过期",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
