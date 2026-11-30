@@ -1,0 +1,97 @@
+import type { TimeAtmosphere } from './types'
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8000`
+).replace(/\/+$/, '')
+
+export const TOKEN_STORAGE_KEY = 'chenlun_access_token'
+export const ATMOSPHERE_STORAGE_KEY = 'chenlun_atmosphere_pref'
+
+export function parseUtcTimestamp(value: string): number {
+  if (!value) return Number.NaN
+  const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+  return Date.parse(hasTimezone ? value : `${value}Z`)
+}
+
+export function formatMessageTime(value: string): string {
+  const ms = parseUtcTimestamp(value)
+  if (Number.isNaN(ms)) return ''
+  const date = new Date(ms)
+  const now = new Date()
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const isSameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  if (isSameDay) return `${hours}:${minutes}`
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${hours}:${minutes}`
+}
+
+export function formatChineseDate(value: string): string {
+  if (!value) return ''
+  const parts = value.split('-')
+  if (parts.length !== 3) return value
+  return `${Number(parts[1])}月${Number(parts[2])}日`
+}
+
+export function getDaysFromAnniversary(value: string): number {
+  const start = new Date(`${value}T00:00:00`)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.floor((today.getTime() - start.getTime()) / 86400000)
+}
+
+export function getTodayIsoDate(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function getTodayDisplayLabel(): string {
+  const now = new Date()
+  return `${now.getMonth() + 1}月${now.getDate()}日`
+}
+
+export function getAutoAtmosphere(hour = new Date().getHours()): TimeAtmosphere {
+  if (hour >= 5 && hour < 11) return 'morning'
+  if (hour >= 11 && hour < 17) return 'afternoon'
+  if (hour >= 17 && hour < 21) return 'sunset'
+  return 'night'
+}
+
+export function getGreetingCopy(atmosphere: TimeAtmosphere, displayName: string): { title: string; subtitle: string } {
+  const name = displayName || '你'
+  switch (atmosphere) {
+    case 'morning':
+      return { title: `早安，${name}`, subtitle: '清晨的风很轻，今天也要温柔一点' }
+    case 'afternoon':
+      return { title: `午后好，${name}`, subtitle: '忙完这一阵，记得给自己倒杯温水' }
+    case 'sunset':
+      return { title: `傍晚好，${name}`, subtitle: '天快黑了，适合把今天的小事讲给 TA 听' }
+    case 'night':
+      return { title: `晚安，${name}`, subtitle: '夜深了，橘猫已经蜷成一团准备睡觉啦' }
+  }
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null,
+): Promise<T> {
+  const headers = new Headers(options.headers)
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : '请求失败，请稍后再试')
+  }
+  return data as T
+}

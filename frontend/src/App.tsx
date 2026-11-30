@@ -1,190 +1,170 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import './App.css'
 import Pet from './Pet'
+import {
+  ATMOSPHERE_STORAGE_KEY,
+  TOKEN_STORAGE_KEY,
+  apiRequest,
+  getAutoAtmosphere,
+  parseUtcTimestamp,
+} from './api'
+import { AuthFormView, SpaceBindView } from './components/AuthView'
+import { ChatTab } from './components/ChatTab'
+import { MeTab } from './components/MeTab'
+import { RecordsTab } from './components/RecordsTab'
+import { TodayTab } from './components/TodayTab'
+import type {
+  Anniversary,
+  AtmospherePreference,
+  AuthMode,
+  CoupleSpace,
+  Memory,
+  Mood,
+  PetExpression,
+  SpaceMessage,
+  TabKey,
+  TimeAtmosphere,
+  TodayCheckIn,
+  User,
+} from './types'
 
-type AuthMode = 'login' | 'register'
+type ToastState = {
+  text: string
+  isError: boolean
+} | null
 
-// 后端登录成功后返回的用户信息类型。
-type User = {
+type PetSignal = {
   id: number
-  login: string
-  nickname: string | null
+  text: string
+  expression: PetExpression
 }
 
-type CoupleSpace = {
-  id: number
-  name: string | null
-  invite_code: string
-}
-
-type TodayCheckIn = {
-  check_in_date: string
-  my_checked_in: boolean
-  partner_checked_in: boolean
-}
-
-type Anniversary = {
-  id: number
-  title: string
-  anniversary_date: string
-}
-
-type SpaceMessage = {
-  id: number
-  user_id: number
-  content: string
-  created_at: string
-}
-
-type Mood = {
-  id: number
-  user_id: number
-  mood_date: string
-  mood_type: string
-  note: string | null
-}
-
-type Memory = {
-  id: number
-  user_id: number
-  title: string
-  content: string
-  image_url: string | null
-  memory_date: string
-  created_at: string
-}
-
-// FastAPI 后端地址。优先读取 Vite 环境变量；未配置时自动指向当前访问主机的 8000 端口（方便局域网手机调试）。
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8000`).replace(/\/+$/, '')
-const TOKEN_STORAGE_KEY = 'chenlun_access_token'
-
-function parseUtcTimestamp(value: string): number {
-  if (!value) return Number.NaN
-  const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
-  return Date.parse(hasTimezone ? value : `${value}Z`)
+function readStoredAtmosphere(): AtmospherePreference {
+  const saved = localStorage.getItem(ATMOSPHERE_STORAGE_KEY)
+  if (saved === 'auto' || saved === 'morning' || saved === 'afternoon' || saved === 'sunset' || saved === 'night') {
+    return saved
+  }
+  return 'auto'
 }
 
 function App() {
-  // mode 决定当前显示“登录”还是“注册”页面。
   const [mode, setMode] = useState<AuthMode>('login')
-  // user 有值时，表示登录成功，页面会显示欢迎内容。
   const [user, setUser] = useState<User | null>(null)
   const [space, setSpace] = useState<CoupleSpace | null>(null)
+  const [spaceLoading, setSpaceLoading] = useState(false)
   const [todayCheckIn, setTodayCheckIn] = useState<TodayCheckIn | null>(null)
   const [anniversaries, setAnniversaries] = useState<Anniversary[]>([])
   const [messages, setMessages] = useState<SpaceMessage[]>([])
   const [unreadMessages, setUnreadMessages] = useState(0)
   const [moods, setMoods] = useState<Mood[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
-  const [spaceLoading, setSpaceLoading] = useState(false)
+
   const [spaceMode, setSpaceMode] = useState<'create' | 'join'>('create')
   const [spaceName, setSpaceName] = useState('')
   const [inviteCode, setInviteCode] = useState('')
-  const [anniversaryTitle, setAnniversaryTitle] = useState('')
-  const [anniversaryDate, setAnniversaryDate] = useState('')
-  const [messageContent, setMessageContent] = useState('')
-  const [moodType, setMoodType] = useState('')
-  const [moodNote, setMoodNote] = useState('')
-  const [memoryTitle, setMemoryTitle] = useState('')
-  const [memoryContent, setMemoryContent] = useState('')
-  const [memoryDate, setMemoryDate] = useState('')
-  const [memoryFile, setMemoryFile] = useState<File | null>(null)
-  const [memoryPreview, setMemoryPreview] = useState('')
-  const [nickname, setNickname] = useState('')
-  const [oldPassword, setOldPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [activeTab, setActiveTab] = useState<'today' | 'records' | 'chat' | 'me'>('today')
-  const [meSection, setMeSection] = useState<'none' | 'profile' | 'space' | 'password'>('none')
-  // error 和 message 用于给用户显示请求结果。
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const isRegister = mode === 'register'
 
-  // 页面重新打开时，用保存的令牌向后端确认登录状态。
+  const [activeTab, setActiveTab] = useState<TabKey>('today')
+  const [atmospherePref, setAtmospherePref] = useState<AtmospherePreference>(readStoredAtmosphere)
+  const [autoAtmosphere, setAutoAtmosphere] = useState<TimeAtmosphere>(() => getAutoAtmosphere())
+
+  const [authMessage, setAuthMessage] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [toast, setToast] = useState<ToastState>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [petSignal, setPetSignal] = useState<PetSignal>({ id: 0, text: '', expression: 'awake' })
+
+  const toastTimerRef = useRef<number | null>(null)
+  const activeAtmosphere: TimeAtmosphere = atmospherePref === 'auto' ? autoAtmosphere : atmospherePref
+
+  const showToast = useCallback((text: string, isError = false) => {
+    setToast({ text, isError })
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400)
+  }, [])
+
+  const triggerPet = useCallback((text: string, expression: PetExpression = 'happy') => {
+    setPetSignal({ id: Date.now(), text, expression })
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setAutoAtmosphere(getAutoAtmosphere())
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  const loadSpaceData = useCallback(async (token: string) => {
+    const [checkInData, anniversaryData, messageData, moodData, memoryData] = await Promise.all([
+      apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
+      apiRequest<Anniversary[]>('/anniversaries/me', {}, token).catch(() => []),
+      apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => []),
+      apiRequest<Mood[]>('/moods/today', {}, token).catch(() => []),
+      apiRequest<Memory[]>('/memories/me', {}, token).catch(() => []),
+    ])
+    if (checkInData) setTodayCheckIn(checkInData)
+    setAnniversaries(anniversaryData)
+    setMessages(messageData)
+    setMoods(moodData)
+    setMemories(memoryData)
+  }, [])
+
+  const loadSpace = useCallback(
+    async (token: string) => {
+      setSpaceLoading(true)
+      try {
+        const spaceData = await apiRequest<CoupleSpace>('/spaces/me', {}, token)
+        setSpace(spaceData)
+        setSpaceName(spaceData.name ?? '')
+        await loadSpaceData(token)
+      } catch {
+        setSpace(null)
+      } finally {
+        setSpaceLoading(false)
+      }
+    },
+    [loadSpaceData],
+  )
+
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
-
-    fetch(`${API_BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('登录状态已失效')
-        const currentUser = await response.json()
+    apiRequest<User>('/auth/me', {}, token)
+      .then(async (currentUser) => {
         setUser(currentUser)
-        setNickname(currentUser.nickname ?? '')
         await loadSpace(token)
-        await loadTodayCheckIn(token)
-        await loadAnniversaries(token)
-        await loadMessages(token)
-        await loadMoods(token)
-        await loadMemories(token)
       })
       .catch(() => localStorage.removeItem(TOKEN_STORAGE_KEY))
-  }, [])
+  }, [loadSpace])
 
-  async function loadSpace(token: string) {
-    setSpaceLoading(true)
-    try {
-      const response = await fetch(`${API_BASE_URL}/spaces/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (response.ok) {
-        const data = await response.json()
-        setSpace(data)
-        setSpaceName(data.name ?? '')
-      } else setSpace(null)
-    } finally {
-      setSpaceLoading(false)
-    }
-  }
-
-  async function loadTodayCheckIn(token: string) {
-    const response = await fetch(`${API_BASE_URL}/checkins/today`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (response.ok) setTodayCheckIn(await response.json())
-  }
-
-  async function loadAnniversaries(token: string) {
-    const response = await fetch(`${API_BASE_URL}/anniversaries/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (response.ok) setAnniversaries(await response.json())
-  }
-
-  async function loadMessages(token: string) {
-    const response = await fetch(`${API_BASE_URL}/messages/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (response.ok) setMessages(await response.json())
-  }
-
-  // 聊天页之外，每 5 秒检查一次新留言；这是当前 MVP 的轻量实时方案。
+  // 每 5 秒刷新留言并在非聊天页统计未读数
   useEffect(() => {
     if (!user || !space) return
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
 
     const refreshMessages = async () => {
-      const response = await fetch(`${API_BASE_URL}/messages/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) return
-      const latestMessages: SpaceMessage[] = await response.json()
-      setMessages(latestMessages)
-      if (activeTab !== 'chat') {
-        const lastReadRaw = localStorage.getItem(`chenlun_messages_read_${user.id}`) ?? ''
-        const lastReadMs = parseUtcTimestamp(lastReadRaw)
-        setUnreadMessages(
-          latestMessages.filter((item) => {
+      try {
+        const latestMessages = await apiRequest<SpaceMessage[]>('/messages/me', {}, token)
+        setMessages(latestMessages)
+        if (activeTab !== 'chat') {
+          const lastReadRaw = localStorage.getItem(`chenlun_messages_read_${user.id}`) ?? ''
+          const lastReadMs = parseUtcTimestamp(lastReadRaw)
+          const count = latestMessages.filter((item) => {
             if (item.user_id === user.id) return false
             if (Number.isNaN(lastReadMs)) return true
             const createdMs = parseUtcTimestamp(item.created_at)
             return !Number.isNaN(createdMs) && createdMs > lastReadMs
-          }).length,
-        )
+          }).length
+          setUnreadMessages(count)
+        }
+      } catch {
+        // 静默忽略后台轮询偶发失败
       }
     }
 
@@ -202,78 +182,65 @@ function App() {
     localStorage.setItem(`chenlun_messages_read_${user.id}`, readAtIso)
   }, [user, activeTab, messages])
 
-  useEffect(() => {
-    if (!memoryPreview) return
-    return () => {
-      URL.revokeObjectURL(memoryPreview)
+  function handleChangeAtmosphere(pref: AtmospherePreference) {
+    setAtmospherePref(pref)
+    localStorage.setItem(ATMOSPHERE_STORAGE_KEY, pref)
+    if (pref === 'night') {
+      triggerPet('夜深啦，早点休息哦 zZz', 'sleep')
     }
-  }, [memoryPreview])
-
-  async function loadMoods(token: string) {
-    const response = await fetch(`${API_BASE_URL}/moods/today`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (response.ok) setMoods(await response.json())
   }
 
-  async function loadMemories(token: string) {
-    const response = await fetch(`${API_BASE_URL}/memories/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    if (response.ok) setMemories(await response.json())
+  function handleLogout() {
+    localStorage.removeItem(TOKEN_STORAGE_KEY)
+    setUser(null)
+    setSpace(null)
+    setTodayCheckIn(null)
+    setAnniversaries([])
+    setMessages([])
+    setMoods([])
+    setMemories([])
+    setUnreadMessages(0)
+    setActiveTab('today')
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    // 阻止浏览器默认刷新页面，改为用 JavaScript 请求后端。
+  async function handleAuthSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError('')
-    setMessage('')
+    setAuthError('')
+    setAuthMessage('')
     setIsSubmitting(true)
 
-    // 从表单中读取用户输入的账号和密码。
     const formData = new FormData(event.currentTarget)
-    const payload = {
-      login: String(formData.get('login') ?? ''),
-      password: String(formData.get('password') ?? ''),
-    }
-    // 注册时，先在前端检查两次密码是否一致。
-    // 这一步属于表单校验，避免明显错误的数据发送到后端。
+    const login = String(formData.get('login') ?? '')
+    const password = String(formData.get('password') ?? '')
     const confirmPassword = String(formData.get('confirmPassword') ?? '')
-    if (isRegister && payload.password !== confirmPassword) {
-      setError('两次输入的密码不一致')
+
+    if (mode === 'register' && password !== confirmPassword) {
+      setAuthError('两次输入的密码不一致')
       setIsSubmitting(false)
       return
     }
 
     try {
-      // 根据当前页面模式，请求注册接口或登录接口。
-      const response = await fetch(`${API_BASE_URL}/auth/${isRegister ? 'register' : 'login'}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '请求失败，请稍后再试')
-
-      if (isRegister) {
-        // 注册成功后回到登录模式，让用户继续登录。
+      if (mode === 'register') {
+        await apiRequest<User>('/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login, password }),
+        })
         setMode('login')
-        setMessage('注册成功，请登录')
+        setAuthMessage('注册成功，请登录')
       } else {
-        // 登录成功后保存令牌，页面切换到欢迎状态。
+        const data = await apiRequest<{ access_token: string; user: User }>('/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login, password }),
+        })
         localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token)
         setUser(data.user)
-        setNickname(data.user.nickname ?? '')
         await loadSpace(data.access_token)
-        await loadTodayCheckIn(data.access_token)
-        await loadAnniversaries(data.access_token)
-        await loadMessages(data.access_token)
-        await loadMoods(data.access_token)
-        await loadMemories(data.access_token)
       }
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '请求失败，请检查后端是否运行')
+      setAuthError(requestError instanceof Error ? requestError.message : '请求失败，请检查后端是否运行')
     } finally {
       setIsSubmitting(false)
     }
@@ -281,237 +248,214 @@ function App() {
 
   async function handleSpaceSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError('')
-    setMessage('')
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) {
-      setError('登录状态已失效，请重新登录')
+      setAuthError('登录状态已失效，请重新登录')
       return
     }
 
-    const endpoint = spaceMode === 'create' ? '/spaces' : '/spaces/join'
-    const body = spaceMode === 'create'
-      ? { name: spaceName.trim() || null }
-      : { invite_code: inviteCode.trim().toUpperCase() }
-
+    setAuthError('')
+    setAuthMessage('')
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const endpoint = spaceMode === 'create' ? '/spaces' : '/spaces/join'
+      const body =
+        spaceMode === 'create'
+          ? { name: spaceName.trim() || null }
+          : { invite_code: inviteCode.trim().toUpperCase() }
+      const spaceData = await apiRequest<CoupleSpace>(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '操作失败')
-      setSpace(data)
-      await loadTodayCheckIn(token)
-      await loadAnniversaries(token)
-      await loadMessages(token)
-      await loadMoods(token)
-      await loadMemories(token)
-      setMessage(spaceMode === 'create' ? '空间创建成功，请把邀请码发给另一半' : '绑定成功')
+        token,
+      )
+      setSpace(spaceData)
+      await loadSpaceData(token)
+      showToast(spaceMode === 'create' ? '空间已创建，把邀请码发给 TA 吧' : '绑定成功，欢迎回家')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '操作失败')
+      setAuthError(requestError instanceof Error ? requestError.message : '操作失败')
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleTodayCheckIn() {
+  async function handleCheckIn() {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
-
-    setError('')
-    setMessage('')
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}/checkins/today`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '打卡失败')
+      const data = await apiRequest<TodayCheckIn>('/checkins/today', { method: 'POST' }, token)
       setTodayCheckIn(data)
-      setMessage('今天打卡完成')
+      showToast('今日打卡已完成')
+      triggerPet(
+        data.partner_checked_in ? '耶！今天也一起完成打卡啦 ✨' : '打卡成功，等另一半也来点亮吧',
+        'happy',
+      )
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '打卡失败')
+      showToast(requestError instanceof Error ? requestError.message : '打卡失败', true)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleAnniversarySubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function handleSaveMood(moodType: string, note: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !anniversaryTitle.trim() || !anniversaryDate) return
-
-    setError('')
-    setMessage('')
+    if (!token) return
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}/anniversaries`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const data = await apiRequest<Mood>(
+        '/moods/today',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mood_type: moodType, note: note.trim() || null }),
         },
-        body: JSON.stringify({ title: anniversaryTitle.trim(), anniversary_date: anniversaryDate }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '纪念日保存失败')
-      setAnniversaries((current) => [...current, data])
-      setAnniversaryTitle('')
-      setAnniversaryDate('')
-      setMessage('纪念日已保存')
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '纪念日保存失败')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  function getDaysFromAnniversary(value: string) {
-    const start = new Date(`${value}T00:00:00`)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    return Math.floor((today.getTime() - start.getTime()) / 86400000)
-  }
-
-  async function handleMessageSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !messageContent.trim()) return
-
-    setError('')
-    setMessage('')
-    setIsSubmitting(true)
-    try {
-      const response = await fetch(`${API_BASE_URL}/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ content: messageContent.trim() }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '留言发送失败')
-      setMessages((current) => [data, ...current])
-      setMessageContent('')
-      setMessage('留言已发送')
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '留言发送失败')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  async function handleMoodSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !moodType) return
-    setIsSubmitting(true)
-    try {
-      const response = await fetch(`${API_BASE_URL}/moods/today`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ mood_type: moodType, note: moodNote.trim() || null }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '心情保存失败')
+        token,
+      )
       setMoods((current) => [...current.filter((item) => item.user_id !== data.user_id), data])
-      setMoodNote('')
-      setMessage('今天的心情已保存')
+      showToast('今天的心情已同步')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '心情保存失败')
+      showToast(requestError instanceof Error ? requestError.message : '心情保存失败', true)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleMemorySubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function handleCreateAnniversary(title: string, anniversaryDate: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !memoryTitle.trim() || !memoryContent.trim() || !memoryDate) return
+    if (!token) return
     setIsSubmitting(true)
     try {
-      let body: BodyInit
-      const endpoint = memoryFile ? '/memories/upload' : '/memories'
-      const headers: HeadersInit = { Authorization: `Bearer ${token}` }
-      if (memoryFile) {
+      const data = await apiRequest<Anniversary>(
+        '/anniversaries',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, anniversary_date: anniversaryDate }),
+        },
+        token,
+      )
+      setAnniversaries((current) => [...current, data])
+      showToast('纪念日已保存')
+      triggerPet('又记下了一个重要的日子 ✨', 'happy')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '纪念日保存失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleCreateMemory(payload: {
+    title: string
+    content: string
+    date: string
+    file: File | null
+  }) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      let data: Memory
+      if (payload.file) {
         const formData = new FormData()
-        body = formData
-        formData.append('title', memoryTitle.trim())
-        formData.append('content', memoryContent.trim())
-        formData.append('memory_date', memoryDate)
-        formData.append('image', memoryFile)
+        formData.append('title', payload.title)
+        formData.append('content', payload.content)
+        formData.append('memory_date', payload.date)
+        formData.append('image', payload.file)
+        data = await apiRequest<Memory>('/memories/upload', { method: 'POST', body: formData }, token)
       } else {
-        body = JSON.stringify({ title: memoryTitle.trim(), content: memoryContent.trim(), memory_date: memoryDate })
-        headers['Content-Type'] = 'application/json'
+        data = await apiRequest<Memory>(
+          '/memories',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: payload.title,
+              content: payload.content,
+              memory_date: payload.date,
+            }),
+          },
+          token,
+        )
       }
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        method: 'POST',
-        headers,
-        body,
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '回忆保存失败')
       setMemories((current) => [data, ...current])
-      setMemoryTitle('')
-      setMemoryContent('')
-      setMemoryDate('')
-      setMemoryFile(null)
-      setMemoryPreview('')
-      setMessage('回忆已保存')
+      showToast('新回忆已放进时间线')
+      triggerPet('又多了一份共同的回忆 ✨', 'happy')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '回忆保存失败')
+      showToast(requestError instanceof Error ? requestError.message : '回忆保存失败', true)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function handleSendMessage(content: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !nickname.trim()) return
+    if (!token) return
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/me`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ nickname: nickname.trim() }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '昵称保存失败')
+      const data = await apiRequest<SpaceMessage>(
+        '/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content }),
+        },
+        token,
+      )
+      setMessages((current) => [data, ...current])
+      triggerPet('悄悄话已经送达啦 💌', 'happy')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '留言发送失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleUpdateNickname(nickname: string) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const data = await apiRequest<User>(
+        '/auth/me',
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nickname }),
+        },
+        token,
+      )
       setUser(data)
-      setMessage('昵称已保存')
+      showToast('昵称已更新')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '昵称保存失败')
+      showToast(requestError instanceof Error ? requestError.message : '昵称保存失败', true)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleSpaceSettingsSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function handleUpdateSpaceName(nextName: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !space) return
+    if (!token) return
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}/spaces/me`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name: spaceName.trim() || null }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '空间名称保存失败')
+      const data = await apiRequest<CoupleSpace>(
+        '/spaces/me',
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: nextName || null }),
+        },
+        token,
+      )
       setSpace(data)
-      setMessage('空间名称已保存')
+      setSpaceName(data.name ?? '')
+      showToast('空间名称已更新')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '空间名称保存失败')
+      showToast(requestError instanceof Error ? requestError.message : '空间名称保存失败', true)
     } finally {
       setIsSubmitting(false)
     }
@@ -522,254 +466,230 @@ function App() {
     if (!token) return
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}/spaces/me/regenerate-invite`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '邀请码更新失败')
+      const data = await apiRequest<CoupleSpace>('/spaces/me/regenerate-invite', { method: 'POST' }, token)
       setSpace(data)
-      setMessage('邀请码已更新，旧邀请码失效')
+      showToast('邀请码已刷新，旧码已失效')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '邀请码更新失败')
+      showToast(requestError instanceof Error ? requestError.message : '邀请码刷新失败', true)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function handleChangePassword(oldPassword: string, newPassword: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token || !oldPassword || !newPassword) return
+    if (!token) return
     setIsSubmitting(true)
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/password`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail ?? '密码修改失败')
-      setOldPassword('')
-      setNewPassword('')
-      setMessage(data.message)
+      const data = await apiRequest<{ message: string }>(
+        '/auth/password',
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+        },
+        token,
+      )
+      showToast(data.message || '密码已修改')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '密码修改失败')
+      showToast(requestError instanceof Error ? requestError.message : '密码修改失败', true)
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  if (user) {
-    if (spaceLoading) {
-      return <main className="auth-page"><section className="auth-card"><p className="subtitle">正在准备你们的空间…</p></section></main>
+  function handleCopyInvite(code: string) {
+    if (navigator.clipboard) {
+      navigator.clipboard
+        .writeText(code)
+        .then(() => showToast(`邀请码 ${code} 已复制`))
+        .catch(() => showToast(`邀请码：${code}`))
+    } else {
+      showToast(`邀请码：${code}`)
     }
+  }
 
-    if (!space) {
-      return (
-        <main className="auth-page">
-          <section className="auth-card space-card">
-            <p className="eyebrow">沉沦</p>
-            <h1>绑定</h1>
-            <p className="subtitle">先创建你们的空间，或输入另一半的邀请码</p>
-            <div className="space-tabs">
-              <button className={spaceMode === 'create' ? 'active' : ''} onClick={() => setSpaceMode('create')} type="button">创建空间</button>
-              <button className={spaceMode === 'join' ? 'active' : ''} onClick={() => setSpaceMode('join')} type="button">输入邀请码</button>
-            </div>
-            <form className="auth-form" onSubmit={handleSpaceSubmit}>
-              {spaceMode === 'create' ? (
-                <label><span>空间名称（可选）</span><input value={spaceName} onChange={(event) => setSpaceName(event.target.value)} placeholder="例如：我们的小屋" /></label>
-              ) : (
-                <label><span>6 位邀请码</span><input value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} placeholder="输入邀请码" maxLength={6} /></label>
-              )}
-              <button className="primary-button" type="submit" disabled={isSubmitting}>{isSubmitting ? '处理中…' : spaceMode === 'create' ? '创建空间' : '确认绑定'}</button>
-            </form>
-            {message && <p className="form-message success-message">{message}</p>}
-            {error && <p className="form-message error-message">{error}</p>}
-          </section>
-        </main>
-      )
+  function handleSelectTab(tab: TabKey) {
+    setActiveTab(tab)
+    if (tab === 'chat') {
+      setUnreadMessages(0)
     }
-
-    return (
-      <main className="auth-page">
-        <section className="auth-card welcome-card">
-          <p className="eyebrow">沉沦</p>
-          <h1>{activeTab === 'today' ? '今天' : activeTab === 'records' ? '记录' : activeTab === 'chat' ? '聊天' : '我'}</h1>
-          <p className="subtitle">你好，{user.nickname ?? user.login}</p>
-          {activeTab === 'today' && <>
-            <h2 className="today-greeting">早安，{user.nickname || '你'}</h2>
-            <p className="today-subtitle">今天也要温柔一点</p>
-            <div className="today-status-card">
-              <span>你们的今日状态</span>
-              <strong>{(todayCheckIn?.my_checked_in ? 1 : 0) + (todayCheckIn?.partner_checked_in ? 1 : 0)} / 2</strong>
-              <small>{todayCheckIn?.my_checked_in && todayCheckIn?.partner_checked_in ? '今天已经一起完成打卡' : '还差一点，等另一半一起完成'}</small>
-              <button className="primary-button" type="button" onClick={handleTodayCheckIn} disabled={isSubmitting || todayCheckIn?.my_checked_in}>
-                {todayCheckIn?.my_checked_in ? '今天已完成' : isSubmitting ? '提交中…' : '完成今日打卡'}
-              </button>
-            </div>
-            <div className="today-mini-grid">
-              <form className="today-mini-card mood-mini-card" onSubmit={handleMoodSubmit}>
-                <span>我的心情</span>
-                <select value={moodType} onChange={(event) => setMoodType(event.target.value)} required>
-                  <option value="">选择心情</option>
-                  <option value="开心">😊 开心</option>
-                  <option value="平静">🌿 平静</option>
-                  <option value="想你">💭 想你</option>
-                  <option value="疲惫">🌙 疲惫</option>
-                  <option value="难过">☁️ 难过</option>
-                </select>
-                <input value={moodNote} onChange={(event) => setMoodNote(event.target.value)} placeholder="写一点…" maxLength={200} />
-                <small>{moods.find((item) => item.user_id !== user.id)?.mood_type ? `另一半：${moods.find((item) => item.user_id !== user.id)?.mood_type}` : '等另一半记录心情'}</small>
-                <button className="text-button" type="submit" disabled={isSubmitting}>保存</button>
-              </form>
-              <button className="today-mini-card anniversary-mini-card" type="button" onClick={() => setActiveTab('records')}>
-                <span>纪念日</span>
-                <strong>{anniversaries[0] ? Math.max(0, getDaysFromAnniversary(anniversaries[0].anniversary_date)) : '—'}</strong>
-                <small>{anniversaries[0] ? '相伴天数　›' : '去添加纪念日　›'}</small>
-              </button>
-            </div>
-            <button className="recent-message-card" type="button" onClick={() => setActiveTab('chat')}>
-              <span>最近留言</span>
-              <strong>{messages[0]?.content || '还没有新的留言'}</strong>
-              <small>去聊天　›</small>
-            </button>
-          </>}
-          {message && <p className="form-message success-message">{message}</p>}
-          {error && <p className="form-message error-message">{error}</p>}
-          {activeTab === 'records' && <div className="records-page">
-            <div className="anniversary-hero">
-              <span>在一起</span>
-              <strong>{anniversaries[0] ? `${Math.max(0, getDaysFromAnniversary(anniversaries[0].anniversary_date))} 天` : '还没有纪念日'}</strong>
-            </div>
-            <p className="records-label">最近回忆</p>
-            <div className="anniversary-card">
-            <p className="checkin-title">纪念日</p>
-            {anniversaries.map((item) => {
-              const days = getDaysFromAnniversary(item.anniversary_date)
-              return <div className="anniversary-item" key={item.id}>
-                <span>{item.title}</span>
-                <strong>{days >= 0 ? `已经 ${days} 天` : `还有 ${Math.abs(days)} 天`}</strong>
-              </div>
-            })}
-            <form className="anniversary-form" onSubmit={handleAnniversarySubmit}>
-              <input value={anniversaryTitle} onChange={(event) => setAnniversaryTitle(event.target.value)} placeholder="例如：在一起" required />
-              <input type="date" value={anniversaryDate} onChange={(event) => setAnniversaryDate(event.target.value)} required />
-              <button className="text-button" type="submit" disabled={isSubmitting}>保存纪念日</button>
-            </form>
-            <p className="checkin-title memory-heading">回忆时间线</p>
-            {memories.map((item) => (
-              <article className="memory-item" key={item.id}>
-                <small>{item.memory_date}</small>
-                <h3>{item.title}</h3>
-                {item.image_url && <img className="memory-image" src={`${API_BASE_URL}${item.image_url}`} alt={item.title} />}
-                <p>{item.content}</p>
-              </article>
-            ))}
-            <form className="memory-form" onSubmit={handleMemorySubmit}>
-              <input value={memoryTitle} onChange={(event) => setMemoryTitle(event.target.value)} placeholder="回忆标题" required />
-              <input type="date" value={memoryDate} onChange={(event) => setMemoryDate(event.target.value)} required />
-              <textarea value={memoryContent} onChange={(event) => setMemoryContent(event.target.value)} placeholder="记录这一刻…" maxLength={1000} required />
-              <label className="memory-upload-label">
-                <span className="memory-upload-title">添加一张照片（可选）</span>
-                <span className="memory-file-button">{memoryFile ? '已选择一张照片' : '选择照片'}</span>
-                <small>支持 JPG、PNG、WEBP，最大 5MB</small>
-                <input className="memory-file-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null
-                  if (!file) return
-                  if (file.size > 5 * 1024 * 1024) {
-                    setError('图片不能超过 5MB')
-                    event.currentTarget.value = ''
-                    return
-                  }
-                  setError('')
-                  setMemoryFile(file)
-                  setMemoryPreview(URL.createObjectURL(file))
-                }} />
-              </label>
-              {memoryPreview && <img className="memory-preview" src={memoryPreview} alt="待保存的回忆预览" />}
-              <button className="text-button" type="submit" disabled={isSubmitting}>保存回忆</button>
-            </form>
-            </div>
-          </div>}
-          {activeTab === 'chat' && <div className="message-card">
-            <p className="checkin-title">只属于你们的对话</p>
-            {messages.length === 0 && <small>写下想对另一半说的话</small>}
-            {messages.map((item) => (
-              <div className={`message-item ${item.user_id === user.id ? 'mine' : 'partner'}`} key={item.id}>
-                <small>{item.user_id === user.id ? '我' : '另一半'}</small>
-                <p>{item.content}</p>
-              </div>
-            ))}
-            <form className="message-form" onSubmit={handleMessageSubmit}>
-              <textarea value={messageContent} onChange={(event) => setMessageContent(event.target.value)} placeholder="写一句话…" maxLength={500} required />
-              <button className="text-button" type="submit" disabled={isSubmitting}>发送留言</button>
-            </form>
-          </div>}
-          {activeTab === 'me' && <div className="me-card me-list">
-            <div className="me-identity">
-              <div className="me-avatar">橘</div>
-              <div><strong>{nickname || '还没有昵称'}</strong><small>{user.login}</small></div>
-            </div>
-            <button className="me-row" type="button" onClick={() => setMeSection(meSection === 'profile' ? 'none' : 'profile')}><span>昵称</span><span>{nickname || '设置昵称'}　›</span></button>
-            {meSection === 'profile' && <form className="profile-form me-expanded-form" onSubmit={handleProfileSubmit}>
-              <input value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="输入昵称" maxLength={80} required />
-              <button className="text-button" type="submit" disabled={isSubmitting}>保存昵称</button>
-            </form>}
-            <button className="me-row" type="button" onClick={() => setMeSection(meSection === 'space' ? 'none' : 'space')}><span>情侣空间</span><span>{space.name || '你们的小屋'}　›</span></button>
-            {meSection === 'space' && <div className="me-expanded-form">
-              <form className="profile-form" onSubmit={handleSpaceSettingsSubmit}>
-                <input value={spaceName} onChange={(event) => setSpaceName(event.target.value)} placeholder="你们的小屋" maxLength={80} />
-                <button className="text-button" type="submit" disabled={isSubmitting}>保存空间名称</button>
-              </form>
-              <small className="invite-line">邀请码：{space.invite_code}</small>
-              <button className="text-button" type="button" onClick={handleRegenerateInvite} disabled={isSubmitting}>重新生成邀请码</button>
-            </div>}
-            <button className="me-row" type="button" onClick={() => setMeSection(meSection === 'password' ? 'none' : 'password')}><span>修改密码</span><span>›</span></button>
-            {meSection === 'password' && <form className="profile-form me-expanded-form" onSubmit={handlePasswordSubmit}>
-              <input type="password" value={oldPassword} onChange={(event) => setOldPassword(event.target.value)} placeholder="旧密码" minLength={8} required />
-              <input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="新密码" minLength={8} required />
-              <button className="text-button" type="submit" disabled={isSubmitting}>保存新密码</button>
-            </form>}
-            <button className="logout-link" type="button" onClick={() => { localStorage.removeItem(TOKEN_STORAGE_KEY); setUser(null) }}>退出登录</button>
-          </div>}
-          <nav className="bottom-nav" aria-label="主导航">
-            <button className={activeTab === 'today' ? 'active' : ''} onClick={() => setActiveTab('today')} type="button">今天</button>
-            <button className={activeTab === 'records' ? 'active' : ''} onClick={() => setActiveTab('records')} type="button">记录</button>
-            <button className={activeTab === 'chat' ? 'active' : ''} onClick={() => { setActiveTab('chat'); setUnreadMessages(0) }} type="button">聊天{activeTab !== 'chat' && unreadMessages > 0 && <b className="unread-badge">{unreadMessages > 9 ? '9+' : unreadMessages}</b>}</button>
-            <button className={activeTab === 'me' ? 'active' : ''} onClick={() => setActiveTab('me')} type="button">我</button>
-          </nav>
-          <Pet />
-        </section>
-      </main>
-    )
   }
 
   return (
-    <main className="auth-page">
-      <section className="auth-card" aria-label="沉沦账号入口">
-        <div className="brand-copy">
-          <p className="eyebrow">沉沦</p>
-          <h1>{isRegister ? '注册' : '登录'}</h1>
-          <p className="subtitle">只属于你们的日常空间</p>
-        </div>
-        {/* 提交表单时会执行 handleSubmit，而不是刷新浏览器。 */}
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label><span>手机号或邮箱</span><input name="login" type="text" placeholder="输入手机号或邮箱" autoComplete="username" required /></label>
-          <label><span>{isRegister ? '设置密码' : '密码'}</span><input name="password" type="password" placeholder="输入密码" autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={8} required /></label>
-          {isRegister && <label><span>确认密码</span><input name="confirmPassword" type="password" placeholder="再次输入密码" autoComplete="new-password" /></label>}
-          <button className="primary-button" type="submit" disabled={isSubmitting}>{isSubmitting ? '处理中…' : isRegister ? '注册' : '登录'}</button>
-        </form>
-        {message && <p className="form-message success-message">{message}</p>}
-        {error && <p className="form-message error-message">{error}</p>}
-        {!isRegister && <button className="text-button forgot-button" type="button">忘记密码</button>}
-        <div className="auth-switch">
-          <span>{isRegister ? '已经有账号？' : '还没有账号？'}</span>
-          <button className="text-button" type="button" onClick={() => setMode(isRegister ? 'login' : 'register')}>{isRegister ? '登录' : '注册账号'}</button>
-        </div>
-        <p className="future-login">微信 / QQ 登录将在后续版本加入</p>
-      </section>
-    </main>
+    <div className="serein-shell" data-atmosphere={activeAtmosphere}>
+      {toast && <div className={`toast-pill ${toast.isError ? 'is-error' : ''}`}>{toast.text}</div>}
+
+      {!user ? (
+        <main className="app-stage auth-stage">
+          <div className="ambient-orb ambient-orb-1" aria-hidden="true" />
+          <div className="ambient-orb ambient-orb-2" aria-hidden="true" />
+          <AuthFormView
+            mode={mode}
+            isSubmitting={isSubmitting}
+            message={authMessage}
+            error={authError}
+            onSwitchMode={(nextMode) => {
+              setMode(nextMode)
+              setAuthError('')
+              setAuthMessage('')
+            }}
+            onSubmit={handleAuthSubmit}
+          />
+        </main>
+      ) : spaceLoading ? (
+        <main className="app-stage auth-stage">
+          <div className="ambient-orb ambient-orb-1" aria-hidden="true" />
+          <section className="auth-panel">
+            <p className="auth-eyebrow">SEREIN · 沉沦</p>
+            <p className="auth-subtitle" style={{ marginBottom: 0 }}>正在准备你们的私人空间…</p>
+          </section>
+        </main>
+      ) : !space ? (
+        <main className="app-stage auth-stage">
+          <div className="ambient-orb ambient-orb-1" aria-hidden="true" />
+          <div className="ambient-orb ambient-orb-2" aria-hidden="true" />
+          <SpaceBindView
+            spaceMode={spaceMode}
+            spaceName={spaceName}
+            inviteCode={inviteCode}
+            isSubmitting={isSubmitting}
+            message={authMessage}
+            error={authError}
+            onChangeMode={setSpaceMode}
+            onChangeSpaceName={setSpaceName}
+            onChangeInviteCode={setInviteCode}
+            onSubmit={handleSpaceSubmit}
+            onLogout={handleLogout}
+          />
+        </main>
+      ) : (
+        <main className="app-stage">
+          <div className="ambient-orb ambient-orb-1" aria-hidden="true" />
+          <div className="ambient-orb ambient-orb-2" aria-hidden="true" />
+
+          <div className="stage-content">
+            <div className="stage-topbar">
+              <span>SEREIN</span>
+              <span className="topbar-space-pill">{space.name || '我们的小屋'}</span>
+            </div>
+
+            {activeTab === 'today' && (
+              <TodayTab
+                user={user}
+                atmosphere={activeAtmosphere}
+                todayCheckIn={todayCheckIn}
+                moods={moods}
+                anniversaries={anniversaries}
+                messages={messages}
+                unreadMessages={unreadMessages}
+                isSubmitting={isSubmitting}
+                onCheckIn={handleCheckIn}
+                onSaveMood={handleSaveMood}
+                onJumpTab={handleSelectTab}
+              />
+            )}
+
+            {activeTab === 'records' && (
+              <RecordsTab
+                anniversaries={anniversaries}
+                memories={memories}
+                isSubmitting={isSubmitting}
+                onCreateAnniversary={handleCreateAnniversary}
+                onCreateMemory={handleCreateMemory}
+                onNotifyError={(msg) => showToast(msg, true)}
+              />
+            )}
+
+            {activeTab === 'chat' && (
+              <ChatTab
+                user={user}
+                messages={messages}
+                isSubmitting={isSubmitting}
+                onSendMessage={handleSendMessage}
+              />
+            )}
+
+            {activeTab === 'me' && (
+              <MeTab
+                user={user}
+                space={space}
+                atmospherePref={atmospherePref}
+                isSubmitting={isSubmitting}
+                onChangeAtmosphere={handleChangeAtmosphere}
+                onUpdateNickname={handleUpdateNickname}
+                onUpdateSpaceName={handleUpdateSpaceName}
+                onRegenerateInvite={handleRegenerateInvite}
+                onChangePassword={handleChangePassword}
+                onCopyInvite={handleCopyInvite}
+                onLogout={handleLogout}
+              />
+            )}
+          </div>
+
+          <Pet
+            isNight={activeAtmosphere === 'night'}
+            signalId={petSignal.id}
+            signalText={petSignal.text}
+            signalExpression={petSignal.expression}
+          />
+
+          <div className="floating-nav-wrap">
+            <nav className="floating-nav" aria-label="主导航">
+              <button
+                className={`nav-item ${activeTab === 'today' ? 'active' : ''}`}
+                type="button"
+                onClick={() => handleSelectTab('today')}
+              >
+                <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path strokeLinecap="round" d="M12 3v2m0 14v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M3 12h2m14 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+                </svg>
+                <span>今天</span>
+              </button>
+
+              <button
+                className={`nav-item ${activeTab === 'records' ? 'active' : ''}`}
+                type="button"
+                onClick={() => handleSelectTab('records')}
+              >
+                <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                </svg>
+                <span>记录</span>
+              </button>
+
+              <button
+                className={`nav-item ${activeTab === 'chat' ? 'active' : ''}`}
+                type="button"
+                onClick={() => handleSelectTab('chat')}
+              >
+                {activeTab !== 'chat' && unreadMessages > 0 && (
+                  <span className="nav-badge">{unreadMessages > 9 ? '9+' : unreadMessages}</span>
+                )}
+                <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                </svg>
+                <span>聊天</span>
+              </button>
+
+              <button
+                className={`nav-item ${activeTab === 'me' ? 'active' : ''}`}
+                type="button"
+                onClick={() => handleSelectTab('me')}
+              >
+                <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>我</span>
+              </button>
+            </nav>
+          </div>
+        </main>
+      )}
+    </div>
   )
 }
 
