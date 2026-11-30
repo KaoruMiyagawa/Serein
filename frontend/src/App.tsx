@@ -825,6 +825,7 @@ function App() {
 
           <Pet
             isNight={activeAtmosphere === 'night'}
+            hasUnread={activeTab !== 'chat' && unreadMessages > 0}
             signalId={petSignal.id}
             signalText={petSignal.text}
             signalExpression={petSignal.expression}

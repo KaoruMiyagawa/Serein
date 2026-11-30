@@ -1,68 +1,137 @@
 .pet-wrap {
   position: fixed;
   z-index: 25;
-  right: max(16px, calc(50% - 210px));
-  bottom: 94px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
   pointer-events: none;
+  transition: left 0.25s ease, right 0.25s ease, bottom 0.25s ease;
+}
+
+.pet-wrap.dock-right {
+  right: max(14px, calc(50% - 210px));
+  align-items: flex-end;
+}
+
+.pet-wrap.dock-left {
+  left: max(14px, calc(50% - 210px));
+  align-items: flex-start;
+}
+
+.pet-wrap.is-dragging {
+  transition: none;
 }
 
 .pet-button {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
   background: transparent;
-  cursor: pointer;
+  cursor: grab;
   pointer-events: auto;
-  animation: pet-float 3.4s ease-in-out infinite;
-  transition: transform 0.16s ease;
+  touch-action: none;
 }
 
-.pet-button.is-jumping {
-  animation: pet-jump 0.65s ease-out 2;
+.pet-wrap.is-dragging .pet-button {
+  cursor: grabbing;
 }
 
-.pet-button:active {
-  transform: scale(0.9);
+.pet-button.is-idle {
+  animation: pet-px-idle 2.2s steps(2, end) infinite;
 }
 
-.pet-svg {
+.pet-button.is-happy {
+  animation: pet-px-hop 0.72s steps(3, end) infinite;
+}
+
+.pet-button.is-squish {
+  animation: pet-px-squish 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pet-pixel-svg {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 8px 14px rgba(87, 61, 45, 0.2));
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 8px 12px rgba(87, 61, 45, 0.22));
 }
 
 .pet-bubble {
   margin-bottom: 6px;
   padding: 8px 13px;
   border-radius: 16px 16px 4px 16px;
-  max-width: 190px;
+  max-width: 195px;
   color: var(--s-text);
   background: var(--s-surface-solid);
   border: 1px solid var(--s-border);
   box-shadow: 0 10px 26px rgba(56, 42, 32, 0.14);
   font-size: 12px;
   line-height: 1.45;
-  animation: pet-bubble-in 0.22s ease-out;
+  animation: pet-bubble-in 0.2s ease-out;
 }
 
-.pet-zzz {
-  animation: pet-zzz-float 2.4s ease-in-out infinite;
+.pet-wrap.dock-left .pet-bubble {
+  border-radius: 16px 16px 16px 4px;
 }
 
-@keyframes pet-float {
+.pet-px-tail {
+  animation: pet-tail-wag 1.1s steps(2, end) infinite;
+}
+
+.pet-px-blink {
+  animation: pet-blink 3.8s steps(1, end) infinite;
+}
+
+.pet-px-heart {
+  animation: pet-heart-pop 1.2s steps(4, end) infinite;
+}
+
+.pet-px-zzz {
+  animation: pet-zzz-step 1.8s steps(4, end) infinite;
+}
+
+.pet-px-mail {
+  animation: pet-px-idle 1.2s steps(2, end) infinite;
+}
+
+@keyframes pet-px-idle {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-2px); }
 }
 
-@keyframes pet-jump {
-  0%, 100% { transform: translateY(0) scale(1); }
-  35% { transform: translateY(-14px) scale(1.06, 0.96); }
-  65% { transform: translateY(-3px) scale(0.98, 1.03); }
+@keyframes pet-px-hop {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-9px); }
+  70% { transform: translateY(-2px); }
+}
+
+@keyframes pet-px-squish {
+  0% { transform: scale(1, 1) translateY(0); }
+  25% { transform: scale(1.14, 0.86) translateY(3px); }
+  55% { transform: scale(0.94, 1.1) translateY(-12px); }
+  100% { transform: scale(1, 1) translateY(0); }
+}
+
+@keyframes pet-tail-wag {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(1px); }
+}
+
+@keyframes pet-blink {
+  0%, 91%, 100% { opacity: 1; }
+  95% { opacity: 0.08; }
+}
+
+@keyframes pet-heart-pop {
+  0% { transform: translateY(2px); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-5px); opacity: 0; }
+}
+
+@keyframes pet-zzz-step {
+  0% { transform: translate(0, 0); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: translate(2px, -4px); opacity: 0; }
 }
 
 @keyframes pet-bubble-in {
@@ -70,19 +139,15 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes pet-zzz-float {
-  0% { transform: translate(0, 0) scale(0.85); opacity: 0; }
-  40% { opacity: 0.9; }
-  100% { transform: translate(7px, -12px) scale(1.1); opacity: 0; }
-}
-
 @media (max-width: 520px) {
-  .pet-wrap {
-    right: 14px;
-    bottom: calc(92px + env(safe-area-inset-bottom));
+  .pet-wrap.dock-right {
+    right: 12px;
+  }
+  .pet-wrap.dock-left {
+    left: 12px;
   }
   .pet-button {
-    width: 56px;
-    height: 56px;
+    width: 60px;
+    height: 60px;
   }
 }
