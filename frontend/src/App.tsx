@@ -54,9 +54,15 @@ type Memory = {
   created_at: string
 }
 
-// FastAPI 后端地址。React 通过 fetch 请求这个地址。
-const API_BASE_URL = 'http://127.0.0.1:8000'
+// FastAPI 后端地址。优先读取 Vite 环境变量；未配置时自动指向当前访问主机的 8000 端口（方便局域网手机调试）。
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8000`).replace(/\/+$/, '')
 const TOKEN_STORAGE_KEY = 'chenlun_access_token'
+
+function parseUtcTimestamp(value: string): number {
+  if (!value) return Number.NaN
+  const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+  return Date.parse(hasTimezone ? value : `${value}Z`)
+}
 
 function App() {
   // mode 决定当前显示“登录”还是“注册”页面。
@@ -169,8 +175,16 @@ function App() {
       const latestMessages: SpaceMessage[] = await response.json()
       setMessages(latestMessages)
       if (activeTab !== 'chat') {
-        const lastReadAt = localStorage.getItem(`chenlun_messages_read_${user.id}`) ?? ''
-        setUnreadMessages(latestMessages.filter((item) => item.user_id !== user.id && item.created_at > lastReadAt).length)
+        const lastReadRaw = localStorage.getItem(`chenlun_messages_read_${user.id}`) ?? ''
+        const lastReadMs = parseUtcTimestamp(lastReadRaw)
+        setUnreadMessages(
+          latestMessages.filter((item) => {
+            if (item.user_id === user.id) return false
+            if (Number.isNaN(lastReadMs)) return true
+            const createdMs = parseUtcTimestamp(item.created_at)
+            return !Number.isNaN(createdMs) && createdMs > lastReadMs
+          }).length,
+        )
       }
     }
 
@@ -180,9 +194,20 @@ function App() {
 
   useEffect(() => {
     if (!user || activeTab !== 'chat') return
-    localStorage.setItem(`chenlun_messages_read_${user.id}`, new Date().toISOString())
-    setUnreadMessages(0)
-  }, [user, activeTab, messages.length])
+    const latestMessageMs = messages.reduce((maxMs, item) => {
+      const ms = parseUtcTimestamp(item.created_at)
+      return Number.isNaN(ms) ? maxMs : Math.max(maxMs, ms)
+    }, 0)
+    const readAtIso = new Date(Math.max(Date.now(), latestMessageMs)).toISOString()
+    localStorage.setItem(`chenlun_messages_read_${user.id}`, readAtIso)
+  }, [user, activeTab, messages])
+
+  useEffect(() => {
+    if (!memoryPreview) return
+    return () => {
+      URL.revokeObjectURL(memoryPreview)
+    }
+  }, [memoryPreview])
 
   async function loadMoods(token: string) {
     const response = await fetch(`${API_BASE_URL}/moods/today`, {
@@ -711,7 +736,7 @@ function App() {
           <nav className="bottom-nav" aria-label="主导航">
             <button className={activeTab === 'today' ? 'active' : ''} onClick={() => setActiveTab('today')} type="button">今天</button>
             <button className={activeTab === 'records' ? 'active' : ''} onClick={() => setActiveTab('records')} type="button">记录</button>
-            <button className={activeTab === 'chat' ? 'active' : ''} onClick={() => setActiveTab('chat')} type="button">聊天{unreadMessages > 0 && <b className="unread-badge">{unreadMessages > 9 ? '9+' : unreadMessages}</b>}</button>
+            <button className={activeTab === 'chat' ? 'active' : ''} onClick={() => { setActiveTab('chat'); setUnreadMessages(0) }} type="button">聊天{activeTab !== 'chat' && unreadMessages > 0 && <b className="unread-badge">{unreadMessages > 9 ? '9+' : unreadMessages}</b>}</button>
             <button className={activeTab === 'me' ? 'active' : ''} onClick={() => setActiveTab('me')} type="button">我</button>
           </nav>
           <Pet />

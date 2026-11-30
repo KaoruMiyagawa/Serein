@@ -46,8 +46,8 @@ Serein 是一个面向情侣的私人 Web 应用，强调简洁、柔和、无�
 - Python
 - FastAPI
 - SQLAlchemy
-- JWT
-- bcrypt 密码哈希
+- JWT (`python-jose`)
+- scrypt 密码哈希（基于 Python 标准库 `hashlib.scrypt` 与随机盐值）
 
 ### 数据库与文件
 
@@ -79,30 +79,50 @@ MySQL 数据库
 │   ├── schemas.py       # 请求和响应数据结构
 │   ├── database.py      # 数据库连接
 │   ├── auth.py          # JWT 认证
-│   ├── security.py      # 密码加密与校验
+│   ├── security.py      # scrypt 密码加密与校验
+│   ├── seed_dev.py      # 本地开发测试账号初始化脚本
+│   ├── requirements.txt # Python 依赖清单
+│   ├── .env.example     # 后端环境变量示例
 │   └── uploads/         # 本地上传的回忆图片
 ├── frontend/
+│   ├── .env.example     # 前端环境变量示例
 │   └── src/
 │       ├── App.tsx      # 页面和主要交互
 │       ├── App.css      # 页面样式
 │       ├── Pet.tsx      # 橘猫互动组件
 │       └── Pet.css
+├── run-backend.sh       # 后端开发启动脚本
 └── README.md
 ```
 
 ## 本地运行
 
-项目当前使用 WSL Ubuntu 开发。
-
 ### 启动后端
 
-在第一个 Bash 终端执行：
+1. 复制环境变量模板并填写本地配置（切勿将 `backend/.env` 提交到 Git）：
 
 ```bash
-cd "/mnt/c/Users/Lenovo/Documents/Codex/2026-09-27/app-apple-apple-ui-1-2/backend"
-source .venv/bin/activate
+cd backend
+cp .env.example .env
+```
+
+在 `backend/.env` 中配置 `DATABASE_URL`（如 MySQL 连接串）与 `SECRET_KEY`；如需允许局域网或自定义前端域名跨域访问，可配置 `CORS_ORIGINS`（多个地址用英文逗号分隔）。
+
+2. 创建并激活虚拟环境，安装依赖：
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+3. 启动 FastAPI 开发服务：
+
+```bash
 python -m uvicorn main:app --reload --port 8000
 ```
+
+（在 Linux/macOS/WSL 下也可以在项目根目录直接执行 `./run-backend.sh`，脚本会自动激活 `backend/.venv`、运行 `seed_dev.py` 并启动服务。）
 
 后端地址：<http://127.0.0.1:8000>
 
@@ -110,12 +130,11 @@ python -m uvicorn main:app --reload --port 8000
 
 ### 启动前端
 
-在第二个 Bash 终端执行：
+1. 安装依赖（可选复制 `frontend/.env.example` 为 `frontend/.env.local` 修改 `VITE_API_BASE_URL`，默认指向 `http://127.0.0.1:8000`）：
 
 ```bash
-source /home/lenovokaoru/.nvm/nvm.sh
-nvm use 24
-cd "/mnt/c/Users/Lenovo/Documents/Codex/2026-09-27/app-apple-apple-ui-1-2/frontend"
+cd frontend
+npm install
 npm run dev -- --host 0.0.0.0 --port 5173
 ```
 

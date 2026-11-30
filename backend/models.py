@@ -1,9 +1,14 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from sqlalchemy import Date, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
+
+
+def utc_now() -> datetime:
+    # 统一以无时区 UTC 时间写入数据库，兼容 MySQL DATETIME 与现有历史数据。
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class User(Base):
@@ -14,7 +19,7 @@ class User(Base):
     login: Mapped[str] = mapped_column(String(160), unique=True, index=True)  # 手机号或邮箱
     password_hash: Mapped[str] = mapped_column(String(255))  # 加密后的密码
     nickname: Mapped[str | None] = mapped_column(String(80), nullable=True)  # 昵称，可为空
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)  # 注册时间
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)  # 注册时间
 
 
 class CoupleSpace(Base):
@@ -24,7 +29,7 @@ class CoupleSpace(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     invite_code: Mapped[str] = mapped_column(String(6), unique=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     # 一个空间可以有多个成员；第一版业务规则限制为两人。
     members: Mapped[list["SpaceMember"]] = relationship(back_populates="space")
@@ -37,7 +42,7 @@ class SpaceMember(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     space: Mapped[CoupleSpace] = relationship(back_populates="members")
 
@@ -50,7 +55,7 @@ class DailyCheckIn(Base):
     space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     check_in_date: Mapped[date] = mapped_column(Date, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Anniversary(Base):
@@ -61,7 +66,7 @@ class Anniversary(Base):
     space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
     title: Mapped[str] = mapped_column(String(80))
     anniversary_date: Mapped[date] = mapped_column(Date)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Message(Base):
@@ -72,7 +77,7 @@ class Message(Base):
     space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     content: Mapped[str] = mapped_column(String(500))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Mood(Base):
@@ -85,7 +90,7 @@ class Mood(Base):
     mood_date: Mapped[date] = mapped_column(Date, index=True)
     mood_type: Mapped[str] = mapped_column(String(30))
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Memory(Base):
@@ -99,4 +104,4 @@ class Memory(Base):
     content: Mapped[str] = mapped_column(String(1000))
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     memory_date: Mapped[date] = mapped_column(Date, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

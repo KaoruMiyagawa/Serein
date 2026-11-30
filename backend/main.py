@@ -1,21 +1,26 @@
+import os
+import secrets
+import string
 from datetime import date
+from pathlib import Path
+from uuid import uuid4
 
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import and_, inspect, select, text
 from sqlalchemy.orm import Session
-from pathlib import Path
-from uuid import uuid4
 
-from database import Base, engine, get_db
 from auth import create_access_token, get_current_user
+from database import Base, engine, get_db
 import models  # noqa: F401
 from models import Anniversary, CoupleSpace, DailyCheckIn, Memory, Message, Mood, SpaceMember, User
 from schemas import AnniversaryCreate, AnniversaryResponse, AuthInput, DailyCheckInResponse, MemoryCreate, MemoryResponse, MessageCreate, MessageResponse, MoodCreate, MoodResponse, PasswordChange, ProfileUpdate, SpaceCreate, SpaceJoin, SpaceResponse, SpaceUpdate, TokenResponse, UserResponse
 from security import hash_password, verify_password
-import secrets
-import string
+
+
+load_dotenv()
 
 
 # 创建 FastAPI 应用对象；它是后端服务的入口。
@@ -25,19 +30,28 @@ UPLOAD_DIR = Path(__file__).resolve().parent / "uploads" / "memories"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR.parent)), name="uploads")
 
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+]
+cors_origins_env = os.getenv("CORS_ORIGINS", "")
+allow_origins = [
+    origin.strip().rstrip("/")
+    for origin in cors_origins_env.split(",")
+    if origin.strip()
+] or DEFAULT_CORS_ORIGINS
+
 # 允许 React 前端访问 FastAPI。前后端端口不同，所以需要跨域配置。
 app.add_middleware(
     CORSMiddleware,
-    # 本地开发时 Vite 可能使用 5173 或 5174。
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-    ],
+    allow_origins=allow_origins,
+    # 允许同一局域网内的手机访问开发机前端。
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
-    allow_methods=["*"],#允许所有 HTTP 请求方法，这里的 * 就是全部允许。
-    allow_headers=["*"],#允许请求携带任意 HTTP 请求头
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # 根据 models.py 自动创建还不存在的数据库表。

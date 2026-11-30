@@ -1,6 +1,15 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_serializer
+
+
+def serialize_utc_datetime(value: datetime) -> str:
+    # 数据库读出的无时区时间统一视为 UTC，序列化为带 Z 后缀的 ISO-8601 字符串。
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    else:
+        value = value.astimezone(timezone.utc)
+    return value.isoformat().replace("+00:00", "Z")
 
 
 class AuthInput(BaseModel):
@@ -83,6 +92,10 @@ class MessageResponse(BaseModel):
     content: str
     created_at: datetime
 
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)
+
     model_config = {"from_attributes": True}
 
 
@@ -115,5 +128,9 @@ class MemoryResponse(BaseModel):
     image_url: str | None
     memory_date: date
     created_at: datetime
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)
 
     model_config = {"from_attributes": True}

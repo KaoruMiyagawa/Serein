@@ -20,7 +20,11 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(database_url, pool_pre_ping=True)
+engine_kwargs: dict[str, object] = {"pool_pre_ping": True}
+if database_url.startswith("sqlite"):
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+
+engine = create_engine(database_url, **engine_kwargs)
 # 每个请求通过 SessionLocal 获得一个数据库会话。
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 

@@ -1,0 +1,26 @@
+{
+  "name": "沉沦 · Serein",
+  "short_name": "沉沦",
+  "description": "只属于两个人的私密情侣日常空间",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f6f2",
+  "theme_color": "#f7f6f2",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/orange-cat-mascot.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/orange-cat-mascot.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
