@@ -348,6 +348,44 @@ function App() {
     }
   }
 
+  async function handleUpdateAnniversary(id: number, title: string, anniversaryDate: string) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const data = await apiRequest<Anniversary>(
+        `/anniversaries/${id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, anniversary_date: anniversaryDate }),
+        },
+        token,
+      )
+      setAnniversaries((current) => current.map((item) => (item.id === id ? data : item)))
+      showToast('纪念日已更新')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '纪念日更新失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleDeleteAnniversary(id: number) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      await apiRequest<{ message: string }>(`/anniversaries/${id}`, { method: 'DELETE' }, token)
+      setAnniversaries((current) => current.filter((item) => item.id !== id))
+      showToast('纪念日已删除')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '纪念日删除失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   async function handleCreateMemory(payload: {
     title: string
     content: string
@@ -386,6 +424,51 @@ function App() {
       triggerPet('又多了一份共同的回忆 ✨', 'happy')
     } catch (requestError) {
       showToast(requestError instanceof Error ? requestError.message : '回忆保存失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleUpdateMemory(
+    id: number,
+    payload: { title: string; content: string; date: string },
+  ) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const data = await apiRequest<Memory>(
+        `/memories/${id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: payload.title,
+            content: payload.content,
+            memory_date: payload.date,
+          }),
+        },
+        token,
+      )
+      setMemories((current) => current.map((item) => (item.id === id ? data : item)))
+      showToast('回忆已更新')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '回忆更新失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleDeleteMemory(id: number) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      await apiRequest<{ message: string }>(`/memories/${id}`, { method: 'DELETE' }, token)
+      setMemories((current) => current.filter((item) => item.id !== id))
+      showToast('回忆已删除')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '回忆删除失败', true)
     } finally {
       setIsSubmitting(false)
     }
@@ -596,7 +679,11 @@ function App() {
                 memories={memories}
                 isSubmitting={isSubmitting}
                 onCreateAnniversary={handleCreateAnniversary}
+                onUpdateAnniversary={handleUpdateAnniversary}
+                onDeleteAnniversary={handleDeleteAnniversary}
                 onCreateMemory={handleCreateMemory}
+                onUpdateMemory={handleUpdateMemory}
+                onDeleteMemory={handleDeleteMemory}
                 onNotifyError={(msg) => showToast(msg, true)}
               />
             )}

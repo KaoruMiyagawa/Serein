@@ -74,6 +74,11 @@ class AnniversaryCreate(BaseModel):
     anniversary_date: date
 
 
+class AnniversaryUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    anniversary_date: date
+
+
 class AnniversaryResponse(BaseModel):
     id: int
     title: str
@@ -120,6 +125,12 @@ class MemoryCreate(BaseModel):
     memory_date: date
 
 
+class MemoryUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=1000)
+    memory_date: date
+
+
 class MemoryResponse(BaseModel):
     id: int
     user_id: int
@@ -128,6 +139,15 @@ class MemoryResponse(BaseModel):
     image_url: str | None
     memory_date: date
     created_at: datetime
+
+    @field_serializer("image_url")
+    def serialize_image_url(self, value: str | None) -> str | None:
+        if not value:
+            return None
+        legacy_prefix = "/uploads/memories/"
+        if value.startswith(legacy_prefix):
+            return f"/memories/images/{value[len(legacy_prefix):]}"
+        return value
 
     @field_serializer("created_at")
     def serialize_created_at(self, value: datetime) -> str:

@@ -8,15 +8,36 @@ from uuid import uuid4
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from sqlalchemy import and_, inspect, select, text
+from fastapi.responses import FileResponse
+from sqlalchemy import and_, inspect, or_, select, text
 from sqlalchemy.orm import Session
 
 from auth import create_access_token, get_current_user
 from database import Base, engine, get_db
 import models  # noqa: F401
 from models import Anniversary, CoupleSpace, DailyCheckIn, Memory, Message, Mood, SpaceMember, User
-from schemas import AnniversaryCreate, AnniversaryResponse, AuthInput, DailyCheckInResponse, MemoryCreate, MemoryResponse, MessageCreate, MessageResponse, MoodCreate, MoodResponse, PasswordChange, ProfileUpdate, SpaceCreate, SpaceJoin, SpaceResponse, SpaceUpdate, TokenResponse, UserResponse
+from schemas import (
+    AnniversaryCreate,
+    AnniversaryResponse,
+    AnniversaryUpdate,
+    AuthInput,
+    DailyCheckInResponse,
+    MemoryCreate,
+    MemoryResponse,
+    MemoryUpdate,
+    MessageCreate,
+    MessageResponse,
+    MoodCreate,
+    MoodResponse,
+    PasswordChange,
+    ProfileUpdate,
+    SpaceCreate,
+    SpaceJoin,
+    SpaceResponse,
+    SpaceUpdate,
+    TokenResponse,
+    UserResponse,
+)
 from security import hash_password, verify_password
 
 
@@ -24,11 +45,10 @@ load_dotenv()
 
 
 # 创建 FastAPI 应用对象；它是后端服务的入口。
-app = FastAPI(title="沉沦 API", version="0.1.0")
+app = FastAPI(title="沉沦 API", version="0.2.0")
 
 UPLOAD_DIR = Path(__file__).resolve().parent / "uploads" / "memories"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR.parent)), name="uploads")
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
@@ -297,6 +317,55 @@ def create_anniversary(
     return anniversary
 
 
+@app.patch("/anniversaries/{anniversary_id}", response_model=AnniversaryResponse)
+def update_anniversary(
+    anniversary_id: int,
+    payload: AnniversaryUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    anniversary = db.scalar(
+        select(Anniversary).where(
+            and_(Anniversary.id == anniversary_id, Anniversary.space_id == space.id)
+        )
+    )
+    if not anniversary:
+        raise HTTPException(status_code=404, detail="纪念日不存在")
+
+    anniversary.title = payload.title.strip()
+    anniversary.anniversary_date = payload.anniversary_date
+    db.commit()
+    db.refresh(anniversary)
+    return anniversary
+
+
+@app.delete("/anniversaries/{anniversary_id}")
+def delete_anniversary(
+    anniversary_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    anniversary = db.scalar(
+        select(Anniversary).where(
+            and_(Anniversary.id == anniversary_id, Anniversary.space_id == space.id)
+        )
+    )
+    if not anniversary:
+        raise HTTPException(status_code=404, detail="纪念日不存在")
+
+    db.delete(anniversary)
+    db.commit()
+    return {"message": "纪念日已删除"}
+
+
 @app.get("/messages/me", response_model=list[MessageResponse])
 def my_messages(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     space = get_user_space(db, user.id)
@@ -429,12 +498,112 @@ async def create_memory_with_image(
         title=title.strip(),
         content=content.strip(),
         memory_date=memory_date,
-        image_url=f"/uploads/memories/{filename}",
+        image_url=f"/memories/images/{filename}",
     )
     db.add(memory)
     db.commit()
     db.refresh(memory)
     return memory
+
+
+def extract_memory_filename(image_url: str | None) -> str | None:
+    if not image_url:
+        return None
+    for prefix in ("/memories/images/", "/uploads/memories/"):
+        if image_url.startswith(prefix):
+            name = image_url[len(prefix):]
+            if name and Path(name).name == name:
+                return name
+    return None
+
+
+@app.get("/memories/images/{filename}")
+def get_memory_image(
+    filename: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """鉴权读取回忆图片：仅允许图片所属情侣空间的成员访问。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    if not filename or Path(filename).name != filename:
+        raise HTTPException(status_code=400, detail="非法的文件名")
+
+    memory = db.scalar(
+        select(Memory).where(
+            and_(
+                Memory.space_id == space.id,
+                or_(
+                    Memory.image_url == f"/memories/images/{filename}",
+                    Memory.image_url == f"/uploads/memories/{filename}",
+                ),
+            )
+        )
+    )
+    if not memory:
+        raise HTTPException(status_code=404, detail="图片不存在或无权访问")
+
+    upload_root = UPLOAD_DIR.resolve()
+    file_path = (upload_root / filename).resolve()
+    if file_path.parent != upload_root or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="图片文件已丢失")
+
+    return FileResponse(file_path, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.patch("/memories/{memory_id}", response_model=MemoryResponse)
+def update_memory(
+    memory_id: int,
+    payload: MemoryUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    memory = db.scalar(
+        select(Memory).where(and_(Memory.id == memory_id, Memory.space_id == space.id))
+    )
+    if not memory:
+        raise HTTPException(status_code=404, detail="回忆不存在")
+
+    memory.title = payload.title.strip()
+    memory.content = payload.content.strip()
+    memory.memory_date = payload.memory_date
+    db.commit()
+    db.refresh(memory)
+    return memory
+
+
+@app.delete("/memories/{memory_id}")
+def delete_memory(
+    memory_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    memory = db.scalar(
+        select(Memory).where(and_(Memory.id == memory_id, Memory.space_id == space.id))
+    )
+    if not memory:
+        raise HTTPException(status_code=404, detail="回忆不存在")
+
+    filename = extract_memory_filename(memory.image_url)
+    db.delete(memory)
+    db.commit()
+
+    if filename:
+        upload_root = UPLOAD_DIR.resolve()
+        file_path = (upload_root / filename).resolve()
+        if file_path.parent == upload_root and file_path.is_file():
+            file_path.unlink(missing_ok=True)
+
+    return {"message": "回忆已删除"}
 
 
 @app.get("/hello")

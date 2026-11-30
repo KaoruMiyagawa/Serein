@@ -713,6 +713,66 @@
   border-top: 1px solid var(--s-border);
 }
 
+.anniv-main {
+  min-width: 0;
+}
+
+.anniv-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.item-actions,
+.inline-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-action-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--s-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.item-action-btn:hover {
+  color: var(--s-text);
+}
+
+.item-action-btn.danger {
+  color: var(--s-accent);
+}
+
+.timeline-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.timeline-photo-skeleton,
+.timeline-photo-fallback {
+  width: 100%;
+  height: 150px;
+  border-radius: 16px;
+  background: var(--s-soft);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--s-muted);
+}
+
+.sheet-edit-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
 .anniv-row:first-of-type {
   border-top: 0;
   padding-top: 2px;
