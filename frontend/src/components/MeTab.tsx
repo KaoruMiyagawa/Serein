@@ -85,7 +85,9 @@ export function MeTab({
       {/* 邀请码卡片 */}
       <section className="s-card invite-card">
         <div>
-          <div style={{ fontSize: 12, color: 'var(--s-muted)' }}>空间邀请码</div>
+          <div style={{ fontSize: 12, color: 'var(--s-muted)' }}>
+            空间邀请码 · {(space.member_count ?? 1) >= 2 ? '已绑定 (2/2)' : '等待另一半加入 (1/2)'}
+          </div>
           <div className="invite-code-val">{space.invite_code}</div>
         </div>
         <div className="invite-actions">

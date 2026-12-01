@@ -34,6 +34,10 @@ class CoupleSpace(Base):
     # 一个空间可以有多个成员；第一版业务规则限制为两人。
     members: Mapped[list["SpaceMember"]] = relationship(back_populates="space")
 
+    @property
+    def member_count(self) -> int:
+        return len(self.members)
+
 
 class SpaceMember(Base):
     # 这张关系表记录“哪个用户加入了哪个情侣空间”。

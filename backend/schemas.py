@@ -58,6 +58,7 @@ class SpaceResponse(BaseModel):
     id: int
     name: str | None
     invite_code: str
+    member_count: int = 1
 
     model_config = {"from_attributes": True}
 

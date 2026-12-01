@@ -150,9 +150,40 @@ function App() {
       .catch(() => localStorage.removeItem(TOKEN_STORAGE_KEY))
   }, [loadSpace])
 
-  // WebSocket 实时通道：实时接收对方留言、在线状态、打卡和心情更新
+  const syncRealtimeData = useCallback(
+    async (token: string, currentUserId: number) => {
+      const [latestMessages, checkInData, moodData, spaceData] = await Promise.all([
+        apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => null),
+        apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
+        apiRequest<Mood[]>('/moods/today', {}, token).catch(() => null),
+        apiRequest<CoupleSpace>('/spaces/me', {}, token).catch(() => null),
+      ])
+      if (latestMessages) {
+        setMessages(latestMessages)
+        if (activeTabRef.current !== 'chat') {
+          const lastReadRaw = localStorage.getItem(`chenlun_messages_read_${currentUserId}`) ?? ''
+          const lastReadMs = parseUtcTimestamp(lastReadRaw)
+          const count = latestMessages.filter((item) => {
+            if (item.user_id === currentUserId) return false
+            if (Number.isNaN(lastReadMs)) return true
+            const createdMs = parseUtcTimestamp(item.created_at)
+            return !Number.isNaN(createdMs) && createdMs > lastReadMs
+          }).length
+          setUnreadMessages(count)
+        }
+      }
+      if (checkInData) setTodayCheckIn(checkInData)
+      if (moodData) setMoods(moodData)
+      if (spaceData) setSpace(spaceData)
+    },
+    [],
+  )
+
+  const spaceId = space?.id ?? null
+
+  // WebSocket 实时通道：实时接收对方留言、在线状态、打卡和心情更新；重连与切回前台时自动补拉漏掉的数据
   useEffect(() => {
-    if (!user || !space) return
+    if (!user || !spaceId) return
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
 
@@ -164,12 +195,14 @@ function App() {
 
     const connect = () => {
       if (disposed) return
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
       ws = new WebSocket(getWebSocketUrl(token))
 
       ws.onopen = () => {
         if (disposed) return
         attempt = 0
         setWsConnected(true)
+        syncRealtimeData(token, user.id)
         pingTimer = window.setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send('ping')
@@ -182,6 +215,11 @@ function App() {
           const payload = JSON.parse(event.data)
           if (payload.type === 'presence' && Array.isArray(payload.online_user_ids)) {
             setPartnerOnline(payload.online_user_ids.some((uid: number) => uid !== user.id))
+          } else if (payload.type === 'space_joined') {
+            setSpace((current) =>
+              current ? { ...current, member_count: payload.member_count ?? 2 } : current,
+            )
+            triggerPet('另一半已经加入你们的空间啦 ✨', 'happy')
           } else if (payload.type === 'message' && payload.data) {
             const incoming: SpaceMessage = payload.data
             setMessages((current) =>
@@ -226,15 +264,30 @@ function App() {
       }
     }
 
+    const handleResume = () => {
+      if (document.visibilityState === 'hidden') return
+      syncRealtimeData(token, user.id)
+      if (!ws || ws.readyState === WebSocket.CLOSED) {
+        if (reconnectTimer) window.clearTimeout(reconnectTimer)
+        connect()
+      }
+    }
+
     connect()
+    document.addEventListener('visibilitychange', handleResume)
+    window.addEventListener('focus', handleResume)
+    window.addEventListener('online', handleResume)
 
     return () => {
       disposed = true
+      document.removeEventListener('visibilitychange', handleResume)
+      window.removeEventListener('focus', handleResume)
+      window.removeEventListener('online', handleResume)
       if (pingTimer) window.clearInterval(pingTimer)
       if (reconnectTimer) window.clearTimeout(reconnectTimer)
       ws?.close()
     }
-  }, [user, space, triggerPet])
+  }, [user, spaceId, triggerPet, syncRealtimeData])
 
   // 仅在 WebSocket 未连接时启用 5 秒兜底轮询
   useEffect(() => {
@@ -761,7 +814,9 @@ function App() {
           <div className="stage-content">
             <div className="stage-topbar">
               <span>SEREIN</span>
-              <span className="topbar-space-pill">{space.name || '我们的小屋'}</span>
+              <span className="topbar-space-pill">
+                {space.name || '我们的小屋'} · {(space.member_count ?? 1) >= 2 ? '2/2' : '待绑定 1/2'}
+              </span>
             </div>
 
             {activeTab === 'today' && (
@@ -799,6 +854,7 @@ function App() {
               <ChatTab
                 user={user}
                 messages={messages}
+                memberCount={space.member_count ?? 1}
                 partnerOnline={partnerOnline}
                 wsConnected={wsConnected}
                 isSubmitting={isSubmitting}

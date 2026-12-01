@@ -14,6 +14,7 @@ export type CoupleSpace = {
   id: number
   name: string | null
   invite_code: string
+  member_count?: number
 }
 
 export type TodayCheckIn = {

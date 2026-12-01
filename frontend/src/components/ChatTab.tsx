@@ -5,6 +5,7 @@ import type { SpaceMessage, User } from '../types'
 type ChatTabProps = {
   user: User
   messages: SpaceMessage[]
+  memberCount: number
   partnerOnline: boolean
   wsConnected: boolean
   isSubmitting: boolean
@@ -14,6 +15,7 @@ type ChatTabProps = {
 export function ChatTab({
   user,
   messages,
+  memberCount,
   partnerOnline,
   wsConnected,
   isSubmitting,
@@ -42,11 +44,13 @@ export function ChatTab({
       <header className="chat-header">
         <h1 className="serif-display">只属于你们的对话</h1>
         <p className={partnerOnline ? 'is-online' : ''}>
-          {partnerOnline
-            ? '● 另一半此刻在线'
-            : wsConnected
-              ? '● 实时通道已连接'
-              : '○ 正在连接实时通道…'}
+          {memberCount < 2
+            ? '○ 等待另一半输入邀请码加入（1/2）'
+            : partnerOnline
+              ? '● 另一半此刻在线'
+              : wsConnected
+                ? '● 实时通道已连接（对方暂未打开页面）'
+                : '○ 正在连接实时通道…'}
         </p>
       </header>
 

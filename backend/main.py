@@ -272,7 +272,7 @@ def create_space(
 
 
 @app.post("/spaces/join", response_model=SpaceResponse)
-def join_space(
+async def join_space(
     payload: SpaceJoin,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -291,6 +291,7 @@ def join_space(
     db.add(SpaceMember(space_id=space.id, user_id=user.id))
     db.commit()
     db.refresh(space)
+    await ws_manager.broadcast(space.id, {"type": "space_joined", "member_count": len(space.members)})
     return space
 
 
