@@ -58,6 +58,7 @@ export type Memory = {
 
 export type SealColor = 'crimson' | 'rose' | 'sage' | 'amber' | 'midnight'
 export type PaperTheme = 'cream' | 'blush' | 'mist' | 'night'
+export type StampType = 'moon' | 'breeze' | 'rose' | 'cat' | 'sakura'
 
 export type Letter = {
   id: number
@@ -67,6 +68,9 @@ export type Letter = {
   sign_off: string | null
   seal_color: SealColor
   paper_theme: PaperTheme
+  stamp_type: StampType
+  image_url: string | null
+  unlock_at: string | null
   opened_at: string | null
   created_at: string
 }

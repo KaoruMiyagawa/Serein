@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { parseUtcTimestamp } from '../api'
-import type { Letter, PaperTheme, SealColor, User } from '../types'
+import { mailboxSound, readSoundEnabled, writeSoundEnabled } from '../mailboxSound'
+import type { Letter, PaperTheme, SealColor, StampType, User } from '../types'
+import { AuthImage } from './AuthImage'
 import './MailboxStudio.css'
 
 export type MailboxInitialMode = 'mailbox' | 'compose' | 'open-letter'
+
+export type SendLetterPayload = {
+  title: string
+  content: string
+  sign_off: string
+  seal_color: SealColor
+  paper_theme: PaperTheme
+  stamp_type: StampType
+  unlock_at: string | null
+  file: File | null
+}
 
 type MailboxStudioProps = {
   open: boolean
@@ -14,15 +27,10 @@ type MailboxStudioProps = {
   letters: Letter[]
   isSubmitting: boolean
   onClose: () => void
-  onSendLetter: (payload: {
-    title: string
-    content: string
-    sign_off: string
-    seal_color: SealColor
-    paper_theme: PaperTheme
-  }) => Promise<Letter | null>
+  onSendLetter: (payload: SendLetterPayload) => Promise<Letter | null>
   onOpenLetter: (letterId: number) => Promise<void>
   onDeleteLetter: (letterId: number) => Promise<void>
+  onNotifyError: (message: string) => void
 }
 
 type StudioView = 'mailbox' | 'compose' | 'sending' | 'opening' | 'reading'
@@ -42,6 +50,14 @@ const PAPER_OPTIONS: { key: PaperTheme; label: string }[] = [
   { key: 'blush', label: '晚霞' },
   { key: 'mist', label: '雾岚' },
   { key: 'night', label: '星夜' },
+]
+
+const STAMP_OPTIONS: { key: StampType; emoji: string; label: string; code: string }[] = [
+  { key: 'moon', emoji: '🌙', label: '星月', code: 'LUNA' },
+  { key: 'breeze', emoji: '🍃', label: '晚风', code: 'WIND' },
+  { key: 'rose', emoji: '🌹', label: '玫瑰', code: 'ROSE' },
+  { key: 'cat', emoji: '🐱', label: '小猫', code: 'NEKO' },
+  { key: 'sakura', emoji: '🌸', label: '樱花', code: 'HANA' },
 ]
 
 const SPARK_VECTORS = [
@@ -65,6 +81,40 @@ const DUST_PARTICLES = [
   { left: '74%', top: '78%', dur: '6.5s', delay: '2.6s' },
 ] as const
 
+function getLocalTodayIso(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function getOffsetDateIso(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function getCapsuleDaysRemaining(unlockAt: string | null): number {
+  if (!unlockAt) return 0
+  const today = new Date(`${getLocalTodayIso()}T00:00:00`)
+  const target = new Date(`${unlockAt}T00:00:00`)
+  const diff = Math.ceil((target.getTime() - today.getTime()) / 86_400_000)
+  return Math.max(0, diff)
+}
+
+function isLetterLockedForUser(letter: Letter, userId: number): boolean {
+  if (letter.sender_id === userId) return false
+  return getCapsuleDaysRemaining(letter.unlock_at) > 0
+}
+
+function getStampMeta(type: StampType | undefined) {
+  return STAMP_OPTIONS.find((item) => item.key === type) ?? STAMP_OPTIONS[0]
+}
+
 function formatLetterDate(iso: string) {
   const ms = parseUtcTimestamp(iso)
   if (Number.isNaN(ms)) return ''
@@ -87,25 +137,20 @@ function MailboxIllustration({
 }) {
   return (
     <svg className={className} viewBox="0 0 110 100" fill="none" aria-hidden="true">
-      {/* 柔和背光 */}
       <ellipse cx="52" cy="78" rx="36" ry="9" fill="rgba(0,0,0,0.34)" />
-      {/* 支柱 */}
       <rect x="47" y="64" width="10" height="24" rx="4" fill="#6f5348" />
-      {/* 邮箱主体 */}
       <path
         d="M22 40C22 25.64 33.64 14 48 14H66C80.36 14 92 25.64 92 40V64C92 67.31 89.31 70 86 70H28C24.69 70 22 67.31 22 64V40Z"
         fill="url(#mbBodyGrad)"
         stroke="rgba(255,232,212,0.28)"
         strokeWidth="1.5"
       />
-      {/* 正面拱门 */}
       <path
         d="M22 40C22 25.64 33.64 14 48 14C62.36 14 74 25.64 74 40V70H28C24.69 70 22 67.31 22 64V40Z"
         fill="url(#mbFrontGrad)"
         stroke="rgba(255,234,218,0.22)"
         strokeWidth="1.2"
       />
-      {/* 投递口 */}
       <rect x="33" y="34" width="30" height="7" rx="3.5" fill="#231815" />
       <rect
         className={`mb-slot-glow ${slotGlowing ? 'active' : ''}`}
@@ -116,12 +161,10 @@ function MailboxIllustration({
         rx="5.5"
         fill="rgba(255,212,148,0.65)"
       />
-      {/* 正面小爱心铭牌 */}
       <path
         d="M48 56.5C48 56.5 42.5 52.7 42.5 49.4C42.5 47.6 43.9 46.2 45.6 46.2C46.7 46.2 47.6 46.8 48 47.6C48.4 46.8 49.3 46.2 50.4 46.2C52.1 46.2 53.5 47.6 53.5 49.4C53.5 52.7 48 56.5 48 56.5Z"
         fill="rgba(255,222,196,0.72)"
       />
-      {/* 侧边信箱小红旗 */}
       <g className={`mb-flag-arm ${flagRaised ? 'raised' : ''}`}>
         <rect x="61" y="42" width="26" height="4" rx="2" fill="#e9c89b" />
         <path d="M81 36L95 40L81 46V36Z" fill="#df6352" />
@@ -138,6 +181,25 @@ function MailboxIllustration({
         </linearGradient>
       </defs>
     </svg>
+  )
+}
+
+function EnvelopeStamp({ stampType }: { stampType: StampType }) {
+  const meta = getStampMeta(stampType)
+  return (
+    <>
+      <div className="env-postmark" aria-hidden="true">
+        SEREIN
+        <br />
+        POST
+      </div>
+      <div className="env-stamp-badge" aria-hidden="true">
+        <div className={`env-stamp-inner stamp-${meta.key}`}>
+          <span>{meta.emoji}</span>
+          <span className="env-stamp-code">{meta.code}</span>
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -161,6 +223,7 @@ function MailboxStudioInner({
   onSendLetter,
   onOpenLetter,
   onDeleteLetter,
+  onNotifyError,
 }: MailboxStudioProps) {
   const initialTarget =
     initialMode === 'open-letter' && initialLetterId !== null
@@ -170,7 +233,7 @@ function MailboxStudioInner({
     initialMode === 'compose'
       ? 'compose'
       : initialTarget
-        ? initialTarget.sender_id !== user.id && !initialTarget.opened_at
+        ? initialTarget.sender_id !== user.id && (!initialTarget.opened_at || isLetterLockedForUser(initialTarget, user.id))
           ? 'opening'
           : 'reading'
         : 'mailbox'
@@ -178,6 +241,7 @@ function MailboxStudioInner({
   const [view, setView] = useState<StudioView>(initialView)
   const [filter, setFilter] = useState<'all' | 'received' | 'sent'>('all')
   const [activeLetterId, setActiveLetterId] = useState<number | null>(initialLetterId)
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(readSoundEnabled)
 
   // 写信表单状态
   const [title, setTitle] = useState('')
@@ -185,15 +249,24 @@ function MailboxStudioInner({
   const [signOff, setSignOff] = useState(user.nickname || '')
   const [sealColor, setSealColor] = useState<SealColor>('crimson')
   const [paperTheme, setPaperTheme] = useState<PaperTheme>('cream')
+  const [stampType, setStampType] = useState<StampType>('moon')
+  const [unlockAt, setUnlockAt] = useState<string>('')
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('')
+  const [lightboxUrl, setLightboxUrl] = useState('')
 
   // 动画阶段状态
   const [sendStage, setSendStage] = useState<SendStage>('ready')
   const [openStage, setOpenStage] = useState<OpenStage>('present')
+  const [lockedShake, setLockedShake] = useState(false)
   const [sendingPreview, setSendingPreview] = useState<{
     title: string
     content: string
     sealColor: SealColor
     paperTheme: PaperTheme
+    stampType: StampType
+    unlockAt: string | null
+    photoPreviewUrl: string
   } | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
 
@@ -213,6 +286,13 @@ function MailboxStudioInner({
     return () => clearTimers()
   }, [])
 
+  useEffect(() => {
+    if (!photoPreviewUrl) return
+    return () => {
+      URL.revokeObjectURL(photoPreviewUrl)
+    }
+  }, [photoPreviewUrl])
+
   const unreadLetters = useMemo(
     () => letters.filter((item) => item.sender_id !== user.id && !item.opened_at),
     [letters, user.id],
@@ -229,11 +309,23 @@ function MailboxStudioInner({
     [letters, activeLetterId],
   )
 
+  function toggleSound() {
+    const next = !soundEnabled
+    setSoundEnabled(next)
+    writeSoundEnabled(next)
+    if (next) {
+      mailboxSound.mailboxFlag(true)
+    }
+  }
+
   function startCompose(replyToTitle?: string) {
     clearTimers()
     setTitle(replyToTitle ? `回信：${replyToTitle.replace(/^回信：/, '')}` : '')
     setContent('')
     setSignOff(user.nickname || '')
+    setUnlockAt('')
+    setPhotoFile(null)
+    setPhotoPreviewUrl('')
     setView('compose')
   }
 
@@ -241,8 +333,9 @@ function MailboxStudioInner({
     clearTimers()
     setActiveLetterId(letter.id)
     setConfirmDeleteId(null)
-    const isUnopenedIncoming = letter.sender_id !== user.id && !letter.opened_at
-    if (isUnopenedIncoming) {
+    const isUnopenedOrLocked =
+      letter.sender_id !== user.id && (!letter.opened_at || isLetterLockedForUser(letter, user.id))
+    if (isUnopenedOrLocked) {
       setOpenStage('present')
       setView('opening')
     } else {
@@ -259,15 +352,29 @@ function MailboxStudioInner({
 
   function handleBreakSealAndOpen() {
     if (!activeLetter || openStage !== 'present') return
+
+    // 时光胶囊未到期：轻触触发时间锁抖动 + 钟表轻叩音效
+    if (isLetterLockedForUser(activeLetter, user.id)) {
+      mailboxSound.lockedTap(soundEnabled)
+      setLockedShake(false)
+      window.requestAnimationFrame(() => setLockedShake(true))
+      scheduleTimer(() => setLockedShake(false), 520)
+      return
+    }
+
     clearTimers()
     setOpenStage('break')
+    mailboxSound.sealBreak(soundEnabled)
 
     if (activeLetter.sender_id !== user.id && !activeLetter.opened_at) {
       void onOpenLetter(activeLetter.id)
     }
 
     scheduleTimer(() => setOpenStage('flap'), 520)
-    scheduleTimer(() => setOpenStage('extract'), 1180)
+    scheduleTimer(() => {
+      setOpenStage('extract')
+      mailboxSound.paperSlide(soundEnabled)
+    }, 1180)
     scheduleTimer(() => setView('reading'), 2020)
   }
 
@@ -276,12 +383,16 @@ function MailboxStudioInner({
     if (!title.trim() || !content.trim() || isSubmitting) return
 
     clearTimers()
-    const payload = {
+    const cleanUnlock = unlockAt.trim() || null
+    const payload: SendLetterPayload = {
       title: title.trim(),
       content: content.trim(),
       sign_off: signOff.trim(),
       seal_color: sealColor,
       paper_theme: paperTheme,
+      stamp_type: stampType,
+      unlock_at: cleanUnlock,
+      file: photoFile,
     }
 
     setSendingPreview({
@@ -289,18 +400,35 @@ function MailboxStudioInner({
       content: payload.content,
       sealColor: payload.seal_color,
       paperTheme: payload.paper_theme,
+      stampType: payload.stamp_type,
+      unlockAt: payload.unlock_at,
+      photoPreviewUrl,
     })
     setSendStage('ready')
     setView('sending')
 
-    // 同步保存至后端，同时播放完整 5 段电影感装封投递动画
     const sendPromise = onSendLetter(payload)
 
-    scheduleTimer(() => setSendStage('fold'), 140)
-    scheduleTimer(() => setSendStage('seal'), 1020)
-    scheduleTimer(() => setSendStage('stamp'), 1820)
-    scheduleTimer(() => setSendStage('fly'), 2680)
-    scheduleTimer(() => setSendStage('posted'), 3560)
+    scheduleTimer(() => {
+      setSendStage('fold')
+      mailboxSound.paperFold(soundEnabled)
+    }, 140)
+    scheduleTimer(() => {
+      setSendStage('seal')
+      mailboxSound.envelopeClose(soundEnabled)
+    }, 1020)
+    scheduleTimer(() => {
+      setSendStage('stamp')
+      mailboxSound.waxStamp(soundEnabled)
+    }, 1820)
+    scheduleTimer(() => {
+      setSendStage('fly')
+      mailboxSound.envelopeFly(soundEnabled)
+    }, 2680)
+    scheduleTimer(() => {
+      setSendStage('posted')
+      mailboxSound.mailboxFlag(soundEnabled)
+    }, 3560)
 
     const created = await sendPromise
     if (!created) {
@@ -312,6 +440,9 @@ function MailboxStudioInner({
     scheduleTimer(() => {
       setTitle('')
       setContent('')
+      setUnlockAt('')
+      setPhotoFile(null)
+      setPhotoPreviewUrl('')
       setActiveLetterId(created.id)
       setFilter('all')
       setView('mailbox')
@@ -327,17 +458,32 @@ function MailboxStudioInner({
 
   const sendCaption =
     sendStage === 'ready' || sendStage === 'fold'
-      ? { title: '正在折好信纸，装入信封…', sub: '把想对 TA 说的话，轻轻收进纸页里' }
+      ? {
+          title: sendingPreview?.photoPreviewUrl ? '正在把信纸和拍立得装入信封…' : '正在折好信纸，装入信封…',
+          sub: '把想对 TA 说的话，轻轻收进纸页里',
+        }
       : sendStage === 'seal'
-        ? { title: '合上信封，封存此刻心意…', sub: '即将盖上专属于这封信的火漆印章' }
+        ? { title: '合上信封，贴好邮票…', sub: '即将盖上专属于这封信的火漆印章' }
         : sendStage === 'stamp'
-          ? { title: '火漆印章已落印', sub: '只有你们彼此，能拆开这份温柔' }
+          ? {
+              title: sendingPreview?.unlockAt ? '时光胶囊火漆已落印 ⏳' : '火漆印章已落印',
+              sub: sendingPreview?.unlockAt
+                ? `已锁定至 ${sendingPreview.unlockAt}，到那一天才能拆开`
+                : '只有你们彼此，能拆开这份温柔',
+            }
           : sendStage === 'fly'
             ? { title: '正在投递进你们的情侣邮箱…', sub: '带着一点星光，稳稳飞向 TA' }
             : { title: '已投递进邮箱啦 ✨', sub: '邮箱小红旗已经竖起，静等 TA 来拆信' }
 
-  const openCaption =
-    openStage === 'present'
+  const activeLocked = activeLetter ? isLetterLockedForUser(activeLetter, user.id) : false
+  const activeRemainingDays = activeLetter ? getCapsuleDaysRemaining(activeLetter.unlock_at) : 0
+
+  const openCaption = activeLocked
+    ? {
+        title: `⏳ 时光胶囊 · 还有 ${activeRemainingDays} 天解锁`,
+        sub: `这封「${activeLetter?.title}」被时间火漆封存，将于 ${activeLetter?.unlock_at} 准时为你开启`,
+      }
+    : openStage === 'present'
       ? {
           title: activeLetter?.title || '一封来自 TA 的信',
           sub: '轻触中央火漆印章，亲手拆开这封信',
@@ -347,6 +493,8 @@ function MailboxStudioInner({
         : openStage === 'flap'
           ? { title: '信封已开启', sub: '正在为你抽出里面的信纸…' }
           : { title: '展开信纸…', sub: '请慢用这份只写给你的温柔' }
+
+  const tomorrowIso = getOffsetDateIso(1)
 
   return createPortal(
     <div
@@ -404,23 +552,34 @@ function MailboxStudioInner({
               : view === 'compose'
                 ? 'WRITE A LETTER'
                 : view === 'opening'
-                  ? 'UNSEALING'
+                  ? activeLocked
+                    ? 'TIME CAPSULE'
+                    : 'UNSEALING'
                   : view === 'reading'
                     ? 'LETTER'
                     : ''}
           </span>
 
-          {view === 'mailbox' ? (
-            <button className="mb-icon-btn primary" type="button" onClick={() => startCompose()}>
-              ✎ 写信
+          <div className="mb-topbar-right">
+            <button
+              className="mb-sound-btn"
+              type="button"
+              onClick={toggleSound}
+              title={soundEnabled ? '关闭微音效' : '开启微音效'}
+              aria-label={soundEnabled ? '关闭微音效' : '开启微音效'}
+            >
+              {soundEnabled ? '🔊' : '🔇'}
             </button>
-          ) : view !== 'sending' ? (
-            <button className="mb-icon-btn" type="button" onClick={onClose}>
-              关闭
-            </button>
-          ) : (
-            <span style={{ width: 52 }} />
-          )}
+            {view === 'mailbox' ? (
+              <button className="mb-icon-btn primary" type="button" onClick={() => startCompose()}>
+                ✎ 写信
+              </button>
+            ) : view !== 'sending' ? (
+              <button className="mb-icon-btn" type="button" onClick={onClose}>
+                关闭
+              </button>
+            ) : null}
+          </div>
         </header>
 
         {/* ===== 1. 情侣信箱列表视图 ===== */}
@@ -490,7 +649,7 @@ function MailboxStudioInner({
                   </svg>
                 </div>
                 <h3 className="serif-display">信箱里暂时空空的</h3>
-                <p>写一封带火漆印章的信，亲手装进信封投进你们的专属邮箱吧。</p>
+                <p>写一封贴上邮票、附一张拍立得的火漆信，投进你们的专属邮箱吧。</p>
                 <button className="mb-icon-btn primary" type="button" onClick={() => startCompose()}>
                   ✎ 写第一封信
                 </button>
@@ -499,7 +658,10 @@ function MailboxStudioInner({
               <div className="mb-list">
                 {filteredLetters.map((item) => {
                   const isMine = item.sender_id === user.id
+                  const locked = isLetterLockedForUser(item, user.id)
+                  const daysLeft = getCapsuleDaysRemaining(item.unlock_at)
                   const isSealedForMe = !isMine && !item.opened_at
+                  const stamp = getStampMeta(item.stamp_type)
                   return (
                     <button
                       key={item.id}
@@ -509,19 +671,32 @@ function MailboxStudioInner({
                     >
                       <div className={`mb-mini-env ${isSealedForMe || (isMine && !item.opened_at) ? '' : 'opened'}`}>
                         <div className="mb-mini-env-flap" />
-                        <span className={`mb-mini-seal seal-${item.seal_color}`}>♥</span>
+                        <span className={`mb-mini-seal seal-${item.seal_color}`}>
+                          {locked ? '⏳' : '♥'}
+                        </span>
                       </div>
                       <div className="mb-letter-info">
                         <div className="mb-letter-head">
-                          <span className="mb-letter-from">{isMine ? '我寄给 TA' : 'TA 寄给我'}</span>
-                          <span className={`mb-letter-status ${isSealedForMe ? 'sealed' : ''}`}>
-                            {isSealedForMe
-                              ? '未拆封 · 轻触拆信'
-                              : isMine
-                                ? item.opened_at
-                                  ? 'TA 已拆封'
-                                  : '静候 TA 拆封'
-                                : '已读'}
+                          <span className="mb-letter-from">
+                            {isMine ? '我寄给 TA' : 'TA 寄给我'} · {stamp.emoji}
+                            {item.image_url ? ' 📷' : ''}
+                          </span>
+                          <span
+                            className={`mb-letter-status ${
+                              locked ? 'capsule-locked' : isSealedForMe ? 'sealed' : ''
+                            }`}
+                          >
+                            {locked
+                              ? `⏳ ${daysLeft}天后解锁`
+                              : isSealedForMe
+                                ? '未拆封 · 轻触拆信'
+                                : isMine
+                                  ? item.opened_at
+                                    ? 'TA 已拆封'
+                                    : item.unlock_at && daysLeft > 0
+                                      ? `胶囊 · ${item.unlock_at}`
+                                      : '静候 TA 拆封'
+                                  : '已读'}
                           </span>
                         </div>
                         <h3 className="mb-letter-title serif-display">{item.title}</h3>
@@ -535,7 +710,7 @@ function MailboxStudioInner({
           </>
         )}
 
-        {/* ===== 2. 写信视图 ===== */}
+        {/* ===== 2. 写信视图（信纸 + 火漆 + 邮票 + 时光胶囊 + 拍立得） ===== */}
         {view === 'compose' && (
           <form className="mb-compose-wrap" onSubmit={handleSubmitCompose}>
             <div className="mb-style-bar">
@@ -554,6 +729,7 @@ function MailboxStudioInner({
                   ))}
                 </div>
               </div>
+
               <div className="mb-style-row">
                 <span className="mb-style-label">火漆印章</span>
                 <div className="mb-swatch-group">
@@ -569,12 +745,56 @@ function MailboxStudioInner({
                   ))}
                 </div>
               </div>
+
+              <div className="mb-style-row">
+                <span className="mb-style-label">贴一枚邮票</span>
+                <div className="mb-swatch-group" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  {STAMP_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`mb-stamp-pill ${stampType === opt.key ? 'active' : ''}`}
+                      onClick={() => setStampType(opt.key)}
+                    >
+                      {opt.emoji} {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mb-capsule-row">
+                <span className="mb-style-label">⏳ 时光胶囊</span>
+                <div className="mb-capsule-controls">
+                  <button
+                    type="button"
+                    className={`mb-paper-chip ${unlockAt === '' ? 'active' : ''}`}
+                    onClick={() => setUnlockAt('')}
+                  >
+                    立即拆封
+                  </button>
+                  <button
+                    type="button"
+                    className={`mb-paper-chip ${unlockAt === tomorrowIso ? 'active' : ''}`}
+                    onClick={() => setUnlockAt(tomorrowIso)}
+                  >
+                    明天解锁
+                  </button>
+                  <input
+                    className="mb-date-input"
+                    type="date"
+                    min={tomorrowIso}
+                    value={unlockAt}
+                    onChange={(e) => setUnlockAt(e.target.value)}
+                    aria-label="选择时光胶囊解锁日期"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className={`stationery-sheet paper-${paperTheme}`}>
               <div className="stationery-kicker">
-                <span>SEREIN LETTER</span>
-                <span>{new Date().toLocaleDateString('zh-CN')}</span>
+                <span>SEREIN LETTER · {getStampMeta(stampType).emoji} {getStampMeta(stampType).label}</span>
+                <span>{unlockAt ? `⏳ ${unlockAt} 解锁` : new Date().toLocaleDateString('zh-CN')}</span>
               </div>
               <input
                 className="stationery-title-input"
@@ -588,10 +808,50 @@ function MailboxStudioInner({
                 className="stationery-body-input"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="慢慢写下你想对 TA 说的话，写好后会装进信封、盖上火漆印章放进邮箱…"
+                placeholder="慢慢写下你想对 TA 说的话，写好后会装进信封、贴好邮票并盖上火漆印章放进邮箱…"
                 maxLength={3000}
                 required
               />
+
+              {/* 附一张拍立得照片 */}
+              <label className="mb-polaroid-upload">
+                <span>📷 {photoFile ? '已附一张拍立得照片（点击更换）' : '顺手夹一张拍立得照片（可选）'}</span>
+                <span style={{ fontSize: 11, opacity: 0.7 }}>≤ 5MB</span>
+                <input
+                  className="sr-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => {
+                    const selected = event.target.files?.[0] ?? null
+                    if (!selected) return
+                    if (selected.size > 5 * 1024 * 1024) {
+                      onNotifyError('图片不能超过 5MB')
+                      event.currentTarget.value = ''
+                      return
+                    }
+                    setPhotoFile(selected)
+                    setPhotoPreviewUrl(URL.createObjectURL(selected))
+                  }}
+                />
+              </label>
+
+              {photoPreviewUrl && (
+                <div className="mb-polaroid-compose-preview">
+                  <img src={photoPreviewUrl} alt="待附拍立得预览" />
+                  <button
+                    type="button"
+                    className="mb-polaroid-remove"
+                    aria-label="移除拍立得照片"
+                    onClick={() => {
+                      setPhotoFile(null)
+                      setPhotoPreviewUrl('')
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
               <div className="stationery-signoff-row">
                 <span style={{ fontSize: 12, opacity: 0.55 }}>落款</span>
                 <input
@@ -609,12 +869,12 @@ function MailboxStudioInner({
               type="submit"
               disabled={isSubmitting || !title.trim() || !content.trim()}
             >
-              装入信封，盖章投递进邮箱 ✉
+              {unlockAt ? `封存时光胶囊，投递进邮箱 ⏳` : '装入信封，盖章投递进邮箱 ✉'}
             </button>
           </form>
         )}
 
-        {/* ===== 3. 装信封 → 盖火漆 → 飞入邮箱 电影感转场 ===== */}
+        {/* ===== 3. 装信封 → 贴邮票合盖 → 盖火漆 → 飞入邮箱 电影感转场 ===== */}
         {view === 'sending' && sendingPreview && (
           <div className="cinema-stage">
             <div
@@ -645,6 +905,11 @@ function MailboxStudioInner({
               >
                 <div className="slip-title">{sendingPreview.title}</div>
                 <div className="slip-lines">{sendingPreview.content}</div>
+                {sendingPreview.photoPreviewUrl && (
+                  <div className="slip-polaroid-mini">
+                    <img src={sendingPreview.photoPreviewUrl} alt="" />
+                  </div>
+                )}
               </div>
 
               <div className="env-front-pocket" />
@@ -655,17 +920,27 @@ function MailboxStudioInner({
                 <div className="env-flap-face" />
               </div>
 
+              {(sendStage === 'seal' || sendStage === 'stamp' || sendStage === 'fly') && (
+                <EnvelopeStamp stampType={sendingPreview.stampType} />
+              )}
+
               <div
                 className={`wax-seal-btn seal-${sendingPreview.sealColor} ${
+                  sendingPreview.unlockAt ? 'is-locked' : ''
+                } ${
                   sendStage === 'ready' || sendStage === 'fold' || sendStage === 'seal'
                     ? 'hidden-before-stamp'
                     : 'stamping'
                 }`}
                 aria-hidden="true"
               >
-                <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 20.4C12 20.4 4.5 15.2 4.5 9.8C4.5 7.2 6.5 5.2 9 5.2C10.5 5.2 11.5 6 12 7.1C12.5 6 13.5 5.2 15 5.2C17.5 5.2 19.5 7.2 19.5 9.8C19.5 15.2 12 20.4 12 20.4Z" />
-                </svg>
+                {sendingPreview.unlockAt ? (
+                  <span style={{ fontSize: 22 }}>⏳</span>
+                ) : (
+                  <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 20.4C12 20.4 4.5 15.2 4.5 9.8C4.5 7.2 6.5 5.2 9 5.2C10.5 5.2 11.5 6 12 7.1C12.5 6 13.5 5.2 15 5.2C17.5 5.2 19.5 7.2 19.5 9.8C19.5 15.2 12 20.4 12 20.4Z" />
+                  </svg>
+                )}
               </div>
 
               {sendStage === 'stamp' && (
@@ -688,13 +963,13 @@ function MailboxStudioInner({
           </div>
         )}
 
-        {/* ===== 4. 收到信封 → 点开火漆 → 3D 翻盖抽信 电影感转场 ===== */}
+        {/* ===== 4. 收到信封 → 点开火漆（或时间锁提示） → 3D 翻盖抽信 ===== */}
         {view === 'opening' && activeLetter && (
           <div className="cinema-stage">
             <div
-              className={`env-3d-wrap ${openStage === 'present' ? 'is-floating' : ''} ${
-                openStage === 'extract' ? 'recede-away' : ''
-              }`}
+              className={`env-3d-wrap ${openStage === 'present' && !lockedShake ? 'is-floating' : ''} ${
+                lockedShake ? 'locked-shake' : ''
+              } ${openStage === 'extract' ? 'recede-away' : ''}`}
             >
               <div className="env-back">
                 <div className="env-inner-lining" />
@@ -719,17 +994,23 @@ function MailboxStudioInner({
                 <div className="env-flap-face" />
               </div>
 
+              <EnvelopeStamp stampType={activeLetter.stamp_type} />
+
               <button
                 type="button"
                 className={`wax-seal-btn seal-${activeLetter.seal_color} ${
-                  openStage === 'present' ? 'is-interactive' : 'breaking'
-                }`}
+                  activeLocked ? 'is-locked' : ''
+                } ${openStage === 'present' ? 'is-interactive' : 'breaking'}`}
                 onClick={handleBreakSealAndOpen}
-                aria-label="轻触火漆印章拆开信封"
+                aria-label={activeLocked ? '时光胶囊尚未解锁' : '轻触火漆印章拆开信封'}
               >
-                <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 20.4C12 20.4 4.5 15.2 4.5 9.8C4.5 7.2 6.5 5.2 9 5.2C10.5 5.2 11.5 6 12 7.1C12.5 6 13.5 5.2 15 5.2C17.5 5.2 19.5 7.2 19.5 9.8C19.5 15.2 12 20.4 12 20.4Z" />
-                </svg>
+                {activeLocked ? (
+                  <span style={{ fontSize: 22 }}>⏳</span>
+                ) : (
+                  <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 20.4C12 20.4 4.5 15.2 4.5 9.8C4.5 7.2 6.5 5.2 9 5.2C10.5 5.2 11.5 6 12 7.1C12.5 6 13.5 5.2 15 5.2C17.5 5.2 19.5 7.2 19.5 9.8C19.5 15.2 12 20.4 12 20.4Z" />
+                  </svg>
+                )}
               </button>
 
               {openStage === 'break' && (
@@ -745,14 +1026,14 @@ function MailboxStudioInner({
               )}
             </div>
 
-            <div className="cinema-caption" key={openStage}>
+            <div className="cinema-caption" key={`${openStage}-${activeLocked}`}>
               <h3 className="cinema-caption-title serif-display">{openCaption.title}</h3>
               <p className="cinema-caption-sub">{openCaption.sub}</p>
             </div>
           </div>
         )}
 
-        {/* ===== 5. 完整信纸阅读视图 ===== */}
+        {/* ===== 5. 完整信纸阅读视图（含拍立得照片与邮票落款） ===== */}
         {view === 'reading' && activeLetter && (
           <div className="reading-wrap">
             <article className={`stationery-sheet paper-${activeLetter.paper_theme}`}>
@@ -760,13 +1041,32 @@ function MailboxStudioInner({
                 ♥
               </div>
               <div className="stationery-kicker">
-                <span>{activeLetter.sender_id === user.id ? 'SENT TO PARTNER' : 'FROM PARTNER'}</span>
+                <span>
+                  {activeLetter.sender_id === user.id ? 'SENT TO PARTNER' : 'FROM PARTNER'} ·{' '}
+                  {getStampMeta(activeLetter.stamp_type).emoji} {getStampMeta(activeLetter.stamp_type).label}
+                </span>
               </div>
               <h2 className="reading-title serif-display">{activeLetter.title}</h2>
               <p className="reading-body">{activeLetter.content}</p>
+
+              {activeLetter.image_url && (
+                <div className="reading-polaroid-wrap">
+                  <AuthImage
+                    className="reading-polaroid-img"
+                    src={activeLetter.image_url}
+                    alt={`${activeLetter.title} 拍立得照片`}
+                    onOpen={(url) => setLightboxUrl(url)}
+                  />
+                  <div className="reading-polaroid-caption">
+                    SEREIN POLAROID · {activeLetter.created_at.slice(0, 10)}
+                  </div>
+                </div>
+              )}
+
               <div className="reading-footer">
                 <div className="reading-stamp-date">
                   <div>寄于 {formatLetterDate(activeLetter.created_at)}</div>
+                  {activeLetter.unlock_at && <div>时光胶囊解锁日：{activeLetter.unlock_at}</div>}
                   {activeLetter.opened_at && (
                     <div>拆封于 {formatLetterDate(activeLetter.opened_at)}</div>
                   )}
@@ -827,6 +1127,13 @@ function MailboxStudioInner({
           </div>
         )}
       </div>
+
+      {/* 拍立得大图预览 */}
+      {lightboxUrl && (
+        <div className="lightbox-backdrop" style={{ zIndex: 130 }} onClick={() => setLightboxUrl('')}>
+          <img className="lightbox-img" src={lightboxUrl} alt="信件拍立得大图" />
+        </div>
+      )}
     </div>,
     document.body,
   )

@@ -11,7 +11,11 @@ import {
 } from './api'
 import { AuthFormView, SpaceBindView } from './components/AuthView'
 import { ChatTab } from './components/ChatTab'
-import { MailboxStudio, type MailboxInitialMode } from './components/MailboxStudio'
+import {
+  MailboxStudio,
+  type MailboxInitialMode,
+  type SendLetterPayload,
+} from './components/MailboxStudio'
 import { MeTab } from './components/MeTab'
 import { RecordsTab } from './components/RecordsTab'
 import { TodayTab } from './components/TodayTab'
@@ -23,9 +27,7 @@ import type {
   Letter,
   Memory,
   Mood,
-  PaperTheme,
   PetExpression,
-  SealColor,
   SpaceMessage,
   TabKey,
   TimeAtmosphere,
@@ -795,30 +797,53 @@ function App() {
     setMailboxOpen(true)
   }
 
-  async function handleSendLetter(payload: {
-    title: string
-    content: string
-    sign_off: string
-    seal_color: SealColor
-    paper_theme: PaperTheme
-  }): Promise<Letter | null> {
+  async function handleSendLetter(payload: SendLetterPayload): Promise<Letter | null> {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return null
     setIsSubmitting(true)
     try {
-      const created = await apiRequest<Letter>(
-        '/letters',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        },
-        token,
-      )
+      let created: Letter
+      if (payload.file) {
+        const formData = new FormData()
+        formData.append('title', payload.title)
+        formData.append('content', payload.content)
+        if (payload.sign_off) formData.append('sign_off', payload.sign_off)
+        formData.append('seal_color', payload.seal_color)
+        formData.append('paper_theme', payload.paper_theme)
+        formData.append('stamp_type', payload.stamp_type)
+        if (payload.unlock_at) formData.append('unlock_at', payload.unlock_at)
+        formData.append('image', payload.file)
+        created = await apiRequest<Letter>(
+          '/letters/with-image',
+          { method: 'POST', body: formData },
+          token,
+        )
+      } else {
+        created = await apiRequest<Letter>(
+          '/letters',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: payload.title,
+              content: payload.content,
+              sign_off: payload.sign_off || null,
+              seal_color: payload.seal_color,
+              paper_theme: payload.paper_theme,
+              stamp_type: payload.stamp_type,
+              unlock_at: payload.unlock_at,
+            }),
+          },
+          token,
+        )
+      }
       setLetters((current) =>
         current.some((item) => item.id === created.id) ? current : [created, ...current],
       )
-      triggerPet('信封已盖章投递进邮箱啦 ✉️', 'happy')
+      triggerPet(
+        payload.unlock_at ? '时光胶囊已封存进邮箱啦 ⏳' : '信封已盖章投递进邮箱啦 ✉️',
+        'happy',
+      )
       return created
     } catch (requestError) {
       showToast(requestError instanceof Error ? requestError.message : '寄信失败', true)
@@ -1002,6 +1027,7 @@ function App() {
             onSendLetter={handleSendLetter}
             onOpenLetter={handleOpenLetter}
             onDeleteLetter={handleDeleteLetter}
+            onNotifyError={(msg) => showToast(msg, true)}
           />
 
           <div className="floating-nav-wrap">

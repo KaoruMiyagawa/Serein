@@ -54,6 +54,8 @@ app = FastAPI(title="沉沦 API", version="0.2.0")
 
 UPLOAD_DIR = Path(__file__).resolve().parent / "uploads" / "memories"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+LETTER_UPLOAD_DIR = Path(__file__).resolve().parent / "uploads" / "letters"
+LETTER_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
@@ -90,6 +92,16 @@ if "image_url" not in {column["name"] for column in inspector.get_columns("memor
 if "note" not in {column["name"] for column in inspector.get_columns("daily_check_ins")}:
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE daily_check_ins ADD COLUMN note VARCHAR(200) NULL"))
+letter_columns = {column["name"] for column in inspector.get_columns("letters")}
+if "stamp_type" not in letter_columns:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE letters ADD COLUMN stamp_type VARCHAR(24) NOT NULL DEFAULT 'moon'"))
+if "image_url" not in letter_columns:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE letters ADD COLUMN image_url VARCHAR(500) NULL"))
+if "unlock_at" not in letter_columns:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE letters ADD COLUMN unlock_at DATE NULL"))
 
 
 class SpaceConnectionManager:
@@ -715,6 +727,18 @@ def delete_memory(
 
 ALLOWED_SEAL_COLORS = {"crimson", "rose", "sage", "amber", "midnight"}
 ALLOWED_PAPER_THEMES = {"cream", "blush", "mist", "night"}
+ALLOWED_STAMP_TYPES = {"moon", "breeze", "rose", "cat", "sakura"}
+
+
+def extract_letter_filename(image_url: str | None) -> str | None:
+    if not image_url:
+        return None
+    prefix = "/letters/images/"
+    if image_url.startswith(prefix):
+        name = image_url[len(prefix):]
+        if name and Path(name).name == name:
+            return name
+    return None
 
 
 @app.get("/letters/me", response_model=list[LetterResponse])
@@ -754,6 +778,7 @@ async def create_letter(
     sign_off = payload.sign_off.strip() if payload.sign_off else None
     seal_color = payload.seal_color if payload.seal_color in ALLOWED_SEAL_COLORS else "crimson"
     paper_theme = payload.paper_theme if payload.paper_theme in ALLOWED_PAPER_THEMES else "cream"
+    stamp_type = payload.stamp_type if payload.stamp_type in ALLOWED_STAMP_TYPES else "moon"
 
     letter = Letter(
         space_id=space.id,
@@ -763,6 +788,8 @@ async def create_letter(
         sign_off=sign_off or None,
         seal_color=seal_color,
         paper_theme=paper_theme,
+        stamp_type=stamp_type,
+        unlock_at=payload.unlock_at,
     )
     db.add(letter)
     db.commit()
@@ -773,13 +800,100 @@ async def create_letter(
     return letter
 
 
+@app.post("/letters/with-image", response_model=LetterResponse, status_code=status.HTTP_201_CREATED)
+async def create_letter_with_image(
+    title: str = Form(..., min_length=1, max_length=100),
+    content: str = Form(..., min_length=1, max_length=3000),
+    sign_off: str | None = Form(default=None, max_length=80),
+    seal_color: str = Form(default="crimson", max_length=24),
+    paper_theme: str = Form(default="cream", max_length=24),
+    stamp_type: str = Form(default="moon", max_length=24),
+    unlock_at: date | None = Form(default=None),
+    image: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """写一封附带拍立得照片的信件。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    clean_title = title.strip()
+    clean_content = content.strip()
+    if not clean_title or not clean_content:
+        raise HTTPException(status_code=400, detail="信件标题和正文不能为空")
+
+    allowed_types = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+    if image.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="只支持 JPG、PNG、WEBP 图片")
+
+    file_bytes = await image.read()
+    if len(file_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="图片不能超过 5MB")
+
+    filename = f"{uuid4().hex}{allowed_types[image.content_type]}"
+    (LETTER_UPLOAD_DIR / filename).write_bytes(file_bytes)
+
+    letter = Letter(
+        space_id=space.id,
+        sender_id=user.id,
+        title=clean_title,
+        content=clean_content,
+        sign_off=(sign_off.strip() if sign_off else None) or None,
+        seal_color=seal_color if seal_color in ALLOWED_SEAL_COLORS else "crimson",
+        paper_theme=paper_theme if paper_theme in ALLOWED_PAPER_THEMES else "cream",
+        stamp_type=stamp_type if stamp_type in ALLOWED_STAMP_TYPES else "moon",
+        image_url=f"/letters/images/{filename}",
+        unlock_at=unlock_at,
+    )
+    db.add(letter)
+    db.commit()
+    db.refresh(letter)
+
+    serialized = LetterResponse.model_validate(letter).model_dump(mode="json")
+    await ws_manager.broadcast(space.id, {"type": "letter_new", "data": serialized})
+    return letter
+
+
+@app.get("/letters/images/{filename}")
+def get_letter_image(
+    filename: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """鉴权读取信件里的拍立得照片：仅允许所属情侣空间成员访问。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    if not filename or Path(filename).name != filename:
+        raise HTTPException(status_code=400, detail="非法的文件名")
+
+    letter = db.scalar(
+        select(Letter).where(
+            and_(
+                Letter.space_id == space.id,
+                Letter.image_url == f"/letters/images/{filename}",
+            )
+        )
+    )
+    if not letter:
+        raise HTTPException(status_code=404, detail="图片不存在或无权访问")
+
+    upload_root = LETTER_UPLOAD_DIR.resolve()
+    file_path = (upload_root / filename).resolve()
+    if file_path.parent != upload_root or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="图片文件已丢失")
+
+    return FileResponse(file_path, headers={"Cache-Control": "private, max-age=3600"})
+
+
 @app.post("/letters/{letter_id}/open", response_model=LetterResponse)
 async def open_letter(
     letter_id: int,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """收件人拆开信封：记录首次拆封时间并实时通知对方。"""
+    """收件人拆开信封：若为未到期的时光胶囊则拒绝拆封，否则记录拆封时间并通知对方。"""
     space = get_user_space(db, user.id)
     if not space:
         raise HTTPException(status_code=404, detail="请先加入情侣空间")
@@ -789,6 +903,12 @@ async def open_letter(
     )
     if not letter:
         raise HTTPException(status_code=404, detail="信件不存在")
+
+    if letter.sender_id != user.id and letter.unlock_at and letter.unlock_at > date.today():
+        raise HTTPException(
+            status_code=403,
+            detail=f"这封时光胶囊信将在 {letter.unlock_at.isoformat()} 解锁，再耐心等等哦",
+        )
 
     if letter.sender_id != user.id and letter.opened_at is None:
         letter.opened_at = utc_now()
@@ -816,8 +936,16 @@ def delete_letter(
     if not letter:
         raise HTTPException(status_code=404, detail="信件不存在")
 
+    filename = extract_letter_filename(letter.image_url)
     db.delete(letter)
     db.commit()
+
+    if filename:
+        upload_root = LETTER_UPLOAD_DIR.resolve()
+        file_path = (upload_root / filename).resolve()
+        if file_path.parent == upload_root and file_path.is_file():
+            file_path.unlink(missing_ok=True)
+
     return {"message": "信件已删除"}
 
 

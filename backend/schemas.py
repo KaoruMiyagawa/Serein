@@ -169,6 +169,8 @@ class LetterCreate(BaseModel):
     sign_off: str | None = Field(default=None, max_length=80)
     seal_color: str = Field(default="crimson", max_length=24)
     paper_theme: str = Field(default="cream", max_length=24)
+    stamp_type: str = Field(default="moon", max_length=24)
+    unlock_at: date | None = None
 
 
 class LetterResponse(BaseModel):
@@ -179,6 +181,9 @@ class LetterResponse(BaseModel):
     sign_off: str | None
     seal_color: str
     paper_theme: str
+    stamp_type: str = "moon"
+    image_url: str | None = None
+    unlock_at: date | None = None
     opened_at: datetime | None
     created_at: datetime
 

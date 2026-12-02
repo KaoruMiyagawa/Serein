@@ -124,5 +124,8 @@ class Letter(Base):
     sign_off: Mapped[str | None] = mapped_column(String(80), nullable=True)
     seal_color: Mapped[str] = mapped_column(String(24), default="crimson")
     paper_theme: Mapped[str] = mapped_column(String(24), default="cream")
+    stamp_type: Mapped[str] = mapped_column(String(24), default="moon")
+    image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    unlock_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
