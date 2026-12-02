@@ -144,7 +144,7 @@
   position: relative;
   z-index: 1;
   flex: 1;
-  padding: 20px 20px 116px;
+  padding: 20px 20px 142px;
   display: flex;
   flex-direction: column;
 }
@@ -370,7 +370,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  animation: fade-slide-up 0.28s ease-out both;
+  animation: fade-slide-up 0.28s ease-out;
 }
 
 .couple-capsule {
@@ -948,6 +948,199 @@
   color: var(--s-muted);
   text-align: center;
   padding: 18px 12px;
+}
+
+/* 记录页空时间线精致卡片 */
+.timeline-empty-card {
+  padding: 28px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-empty-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  margin-bottom: 2px;
+}
+
+.timeline-empty-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+.timeline-empty-sub {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--s-muted);
+  max-width: 240px;
+}
+
+/* 时光信箱 / 情侣邮箱入口卡（今天页 & 记录页共用） */
+.mailbox-entry-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mailbox-entry-card.today-letter-alert {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mailbox-entry-card.has-unread {
+  border-color: rgba(214, 118, 96, 0.55);
+  box-shadow: 0 16px 34px -20px rgba(196, 98, 78, 0.55);
+}
+
+.mailbox-entry-card.has-unread::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(214, 118, 96, 0.14), transparent 58%);
+  pointer-events: none;
+}
+
+.mailbox-entry-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+}
+
+.entry-env-icon {
+  position: relative;
+  width: 54px;
+  height: 38px;
+  border-radius: 8px;
+  background: linear-gradient(158deg, #f6eadc, #e2ceb8);
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.36);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.entry-env-icon.is-ringing {
+  animation: entry-env-wiggle 2.8s ease-in-out infinite;
+}
+
+@keyframes entry-env-wiggle {
+  0%, 76%, 100% { transform: rotate(0deg) scale(1); }
+  82% { transform: rotate(-5deg) scale(1.04); }
+  88% { transform: rotate(5deg) scale(1.04); }
+  94% { transform: rotate(-3deg) scale(1.02); }
+}
+
+.entry-env-flap {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #efdecb, #dcc4ac);
+  clip-path: polygon(0 0, 100% 0, 50% 60%);
+}
+
+.entry-env-seal {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  color: rgba(255, 246, 238, 0.94);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32);
+}
+
+.mailbox-entry-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.mailbox-entry-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mailbox-entry-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+.mailbox-entry-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--s-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mailbox-entry-count {
+  font-size: 11.5px;
+  color: var(--s-muted);
+}
+
+.mailbox-entry-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--s-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mailbox-entry-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  position: relative;
+  z-index: 1;
+}
+
+.entry-action-pill {
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--s-border);
+  background: var(--s-surface-soft, rgba(255, 255, 255, 0.05));
+  color: var(--s-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.entry-action-pill:active {
+  transform: scale(0.96);
+}
+
+.entry-action-pill.accent {
+  border-color: transparent;
+  background: var(--s-accent);
+  color: #fff;
+  box-shadow: 0 10px 22px -12px rgba(176, 95, 79, 0.65);
 }
 
 .fab-add {

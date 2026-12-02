@@ -11,6 +11,7 @@ import {
 } from './api'
 import { AuthFormView, SpaceBindView } from './components/AuthView'
 import { ChatTab } from './components/ChatTab'
+import { MailboxStudio, type MailboxInitialMode } from './components/MailboxStudio'
 import { MeTab } from './components/MeTab'
 import { RecordsTab } from './components/RecordsTab'
 import { TodayTab } from './components/TodayTab'
@@ -19,9 +20,12 @@ import type {
   AtmospherePreference,
   AuthMode,
   CoupleSpace,
+  Letter,
   Memory,
   Mood,
+  PaperTheme,
   PetExpression,
+  SealColor,
   SpaceMessage,
   TabKey,
   TimeAtmosphere,
@@ -59,6 +63,10 @@ function App() {
   const [unreadMessages, setUnreadMessages] = useState(0)
   const [moods, setMoods] = useState<Mood[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
+  const [letters, setLetters] = useState<Letter[]>([])
+  const [mailboxOpen, setMailboxOpen] = useState(false)
+  const [mailboxInitialMode, setMailboxInitialMode] = useState<MailboxInitialMode>('mailbox')
+  const [mailboxInitialLetterId, setMailboxInitialLetterId] = useState<number | null>(null)
 
   const [spaceMode, setSpaceMode] = useState<'create' | 'join'>('create')
   const [spaceName, setSpaceName] = useState('')
@@ -108,18 +116,20 @@ function App() {
   }, [])
 
   const loadSpaceData = useCallback(async (token: string) => {
-    const [checkInData, anniversaryData, messageData, moodData, memoryData] = await Promise.all([
+    const [checkInData, anniversaryData, messageData, moodData, memoryData, letterData] = await Promise.all([
       apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
       apiRequest<Anniversary[]>('/anniversaries/me', {}, token).catch(() => []),
       apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => []),
       apiRequest<Mood[]>('/moods/today', {}, token).catch(() => []),
       apiRequest<Memory[]>('/memories/me', {}, token).catch(() => []),
+      apiRequest<Letter[]>('/letters/me', {}, token).catch(() => []),
     ])
     if (checkInData) setTodayCheckIn(checkInData)
     setAnniversaries(anniversaryData)
     setMessages(messageData)
     setMoods(moodData)
     setMemories(memoryData)
+    setLetters(letterData)
   }, [])
 
   const loadSpace = useCallback(
@@ -152,11 +162,12 @@ function App() {
 
   const syncRealtimeData = useCallback(
     async (token: string, currentUserId: number) => {
-      const [latestMessages, checkInData, moodData, spaceData] = await Promise.all([
+      const [latestMessages, checkInData, moodData, spaceData, letterData] = await Promise.all([
         apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => null),
         apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
         apiRequest<Mood[]>('/moods/today', {}, token).catch(() => null),
         apiRequest<CoupleSpace>('/spaces/me', {}, token).catch(() => null),
+        apiRequest<Letter[]>('/letters/me', {}, token).catch(() => null),
       ])
       if (latestMessages) {
         setMessages(latestMessages)
@@ -175,6 +186,7 @@ function App() {
       if (checkInData) setTodayCheckIn(checkInData)
       if (moodData) setMoods(moodData)
       if (spaceData) setSpace(spaceData)
+      if (letterData) setLetters(letterData)
     },
     [],
   )
@@ -242,6 +254,22 @@ function App() {
             apiRequest<Mood[]>('/moods/today', {}, token)
               .then((data) => setMoods(data))
               .catch(() => {})
+          } else if (payload.type === 'letter_new' && payload.data) {
+            const incoming: Letter = payload.data
+            setLetters((current) =>
+              current.some((item) => item.id === incoming.id) ? current : [incoming, ...current],
+            )
+            if (incoming.sender_id !== user.id) {
+              triggerPet('邮箱里收到一封新信啦，快去拆封 ✉️', 'happy')
+            }
+          } else if (payload.type === 'letter_opened' && payload.data) {
+            const updated: Letter = payload.data
+            setLetters((current) =>
+              current.map((item) => (item.id === updated.id ? updated : item)),
+            )
+            if (updated.sender_id === user.id) {
+              triggerPet('另一半刚刚拆开了你寄的信 ✨', 'happy')
+            }
           }
         } catch {
           // 忽略无法解析的帧
@@ -346,6 +374,8 @@ function App() {
     setMessages([])
     setMoods([])
     setMemories([])
+    setLetters([])
+    setMailboxOpen(false)
     setUnreadMessages(0)
     setActiveTab('today')
   }
@@ -759,6 +789,75 @@ function App() {
     }
   }
 
+  function handleOpenMailbox(mode: MailboxInitialMode, letterId?: number) {
+    setMailboxInitialMode(mode)
+    setMailboxInitialLetterId(letterId ?? null)
+    setMailboxOpen(true)
+  }
+
+  async function handleSendLetter(payload: {
+    title: string
+    content: string
+    sign_off: string
+    seal_color: SealColor
+    paper_theme: PaperTheme
+  }): Promise<Letter | null> {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return null
+    setIsSubmitting(true)
+    try {
+      const created = await apiRequest<Letter>(
+        '/letters',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+        token,
+      )
+      setLetters((current) =>
+        current.some((item) => item.id === created.id) ? current : [created, ...current],
+      )
+      triggerPet('信封已盖章投递进邮箱啦 ✉️', 'happy')
+      return created
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '寄信失败', true)
+      return null
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleOpenLetter(letterId: number) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    try {
+      const updated = await apiRequest<Letter>(`/letters/${letterId}/open`, { method: 'POST' }, token)
+      setLetters((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+    } catch {
+      // 拆信动画不因网络抖动中断
+    }
+  }
+
+  async function handleDeleteLetter(letterId: number) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      await apiRequest<{ message: string }>(`/letters/${letterId}`, { method: 'DELETE' }, token)
+      setLetters((current) => current.filter((item) => item.id !== letterId))
+      showToast('信件已删除')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '信件删除失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const unreadLettersCount = user
+    ? letters.filter((item) => item.sender_id !== user.id && !item.opened_at).length
+    : 0
+
   return (
     <div className="serein-shell" data-atmosphere={activeAtmosphere}>
       {toast && <div className={`toast-pill ${toast.isError ? 'is-error' : ''}`}>{toast.text}</div>}
@@ -827,18 +926,22 @@ function App() {
                 moods={moods}
                 anniversaries={anniversaries}
                 messages={messages}
+                letters={letters}
                 unreadMessages={unreadMessages}
                 isSubmitting={isSubmitting}
                 onCheckIn={handleCheckIn}
                 onSaveMood={handleSaveMood}
                 onJumpTab={handleSelectTab}
+                onOpenMailbox={handleOpenMailbox}
               />
             )}
 
             {activeTab === 'records' && (
               <RecordsTab
+                user={user}
                 anniversaries={anniversaries}
                 memories={memories}
+                letters={letters}
                 isSubmitting={isSubmitting}
                 onCreateAnniversary={handleCreateAnniversary}
                 onUpdateAnniversary={handleUpdateAnniversary}
@@ -846,6 +949,7 @@ function App() {
                 onCreateMemory={handleCreateMemory}
                 onUpdateMemory={handleUpdateMemory}
                 onDeleteMemory={handleDeleteMemory}
+                onOpenMailbox={handleOpenMailbox}
                 onNotifyError={(msg) => showToast(msg, true)}
               />
             )}
@@ -881,10 +985,23 @@ function App() {
 
           <Pet
             isNight={activeAtmosphere === 'night'}
-            hasUnread={activeTab !== 'chat' && unreadMessages > 0}
+            hasUnread={(activeTab !== 'chat' && unreadMessages > 0) || unreadLettersCount > 0}
             signalId={petSignal.id}
             signalText={petSignal.text}
             signalExpression={petSignal.expression}
+          />
+
+          <MailboxStudio
+            open={mailboxOpen}
+            initialMode={mailboxInitialMode}
+            initialLetterId={mailboxInitialLetterId}
+            user={user}
+            letters={letters}
+            isSubmitting={isSubmitting}
+            onClose={() => setMailboxOpen(false)}
+            onSendLetter={handleSendLetter}
+            onOpenLetter={handleOpenLetter}
+            onDeleteLetter={handleDeleteLetter}
           />
 
           <div className="floating-nav-wrap">

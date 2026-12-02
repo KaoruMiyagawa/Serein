@@ -110,3 +110,19 @@ class Memory(Base):
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     memory_date: Mapped[date] = mapped_column(Date, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class Letter(Base):
+    # 情侣信箱：用信封装好并盖上火漆印章寄给另一半的信件。
+    __tablename__ = "letters"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(100))
+    content: Mapped[str] = mapped_column(String(3000))
+    sign_off: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    seal_color: Mapped[str] = mapped_column(String(24), default="crimson")
+    paper_theme: Mapped[str] = mapped_column(String(24), default="cream")
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

@@ -161,3 +161,35 @@ class MemoryResponse(BaseModel):
         return serialize_utc_datetime(value)
 
     model_config = {"from_attributes": True}
+
+
+class LetterCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=3000)
+    sign_off: str | None = Field(default=None, max_length=80)
+    seal_color: str = Field(default="crimson", max_length=24)
+    paper_theme: str = Field(default="cream", max_length=24)
+
+
+class LetterResponse(BaseModel):
+    id: int
+    sender_id: int
+    title: str
+    content: str
+    sign_off: str | None
+    seal_color: str
+    paper_theme: str
+    opened_at: datetime | None
+    created_at: datetime
+
+    @field_serializer("opened_at")
+    def serialize_opened_at(self, value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        return serialize_utc_datetime(value)
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)
+
+    model_config = {"from_attributes": True}

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from auth import create_access_token, get_current_user, get_user_from_token
 from database import Base, SessionLocal, engine, get_db
 import models  # noqa: F401
-from models import Anniversary, CoupleSpace, DailyCheckIn, Memory, Message, Mood, SpaceMember, User
+from models import Anniversary, CoupleSpace, DailyCheckIn, Letter, Memory, Message, Mood, SpaceMember, User, utc_now
 from schemas import (
     AnniversaryCreate,
     AnniversaryResponse,
@@ -25,6 +25,8 @@ from schemas import (
     AuthInput,
     DailyCheckInInput,
     DailyCheckInResponse,
+    LetterCreate,
+    LetterResponse,
     MemoryCreate,
     MemoryResponse,
     MemoryUpdate,
@@ -709,6 +711,114 @@ def delete_memory(
             file_path.unlink(missing_ok=True)
 
     return {"message": "回忆已删除"}
+
+
+ALLOWED_SEAL_COLORS = {"crimson", "rose", "sage", "amber", "midnight"}
+ALLOWED_PAPER_THEMES = {"cream", "blush", "mist", "night"}
+
+
+@app.get("/letters/me", response_model=list[LetterResponse])
+def list_my_letters(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """查询当前情侣空间邮箱里的所有信件，按最新寄出排在最前。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    letters = db.scalars(
+        select(Letter)
+        .where(Letter.space_id == space.id)
+        .order_by(Letter.created_at.desc(), Letter.id.desc())
+    ).all()
+    return list(letters)
+
+
+@app.post("/letters", response_model=LetterResponse, status_code=status.HTTP_201_CREATED)
+async def create_letter(
+    payload: LetterCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """写一封信装入信封并投入情侣邮箱。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    title = payload.title.strip()
+    content = payload.content.strip()
+    if not title or not content:
+        raise HTTPException(status_code=400, detail="信件标题和正文不能为空")
+
+    sign_off = payload.sign_off.strip() if payload.sign_off else None
+    seal_color = payload.seal_color if payload.seal_color in ALLOWED_SEAL_COLORS else "crimson"
+    paper_theme = payload.paper_theme if payload.paper_theme in ALLOWED_PAPER_THEMES else "cream"
+
+    letter = Letter(
+        space_id=space.id,
+        sender_id=user.id,
+        title=title,
+        content=content,
+        sign_off=sign_off or None,
+        seal_color=seal_color,
+        paper_theme=paper_theme,
+    )
+    db.add(letter)
+    db.commit()
+    db.refresh(letter)
+
+    serialized = LetterResponse.model_validate(letter).model_dump(mode="json")
+    await ws_manager.broadcast(space.id, {"type": "letter_new", "data": serialized})
+    return letter
+
+
+@app.post("/letters/{letter_id}/open", response_model=LetterResponse)
+async def open_letter(
+    letter_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """收件人拆开信封：记录首次拆封时间并实时通知对方。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    letter = db.scalar(
+        select(Letter).where(and_(Letter.id == letter_id, Letter.space_id == space.id))
+    )
+    if not letter:
+        raise HTTPException(status_code=404, detail="信件不存在")
+
+    if letter.sender_id != user.id and letter.opened_at is None:
+        letter.opened_at = utc_now()
+        db.commit()
+        db.refresh(letter)
+        serialized = LetterResponse.model_validate(letter).model_dump(mode="json")
+        await ws_manager.broadcast(space.id, {"type": "letter_opened", "data": serialized})
+
+    return letter
+
+
+@app.delete("/letters/{letter_id}")
+def delete_letter(
+    letter_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    letter = db.scalar(
+        select(Letter).where(and_(Letter.id == letter_id, Letter.space_id == space.id))
+    )
+    if not letter:
+        raise HTTPException(status_code=404, detail="信件不存在")
+
+    db.delete(letter)
+    db.commit()
+    return {"message": "信件已删除"}
 
 
 @app.get("/hello")

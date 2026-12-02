@@ -1,0 +1,1171 @@
+/* ==========================================================================
+   Serein Mailbox Studio — 全屏沉浸式信封写信 / 封缄投递 / 拆信动画
+   ========================================================================== */
+
+.mailbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  background: radial-gradient(circle at 50% 22%, rgba(74, 48, 38, 0.72), rgba(16, 13, 12, 0.92) 72%);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  color: #f6ede4;
+  overflow: hidden;
+  animation: mb-overlay-in 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mb-overlay-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(22px) saturate(135%);
+  }
+}
+
+.mailbox-ambient-dust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mb-dust {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 178, 0.92), rgba(255, 210, 150, 0));
+  opacity: 0;
+  animation: mb-dust-float var(--dur, 7s) ease-in-out var(--delay, 0s) infinite;
+}
+
+@keyframes mb-dust-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.6);
+  }
+  30% {
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, -48px, 0) scale(1.2);
+  }
+}
+
+.mailbox-shell {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 440px);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(18px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mailbox-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0 14px;
+  flex-shrink: 0;
+}
+
+.mb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 238, 220, 0.16);
+  background: rgba(255, 245, 236, 0.08);
+  color: #f6ede4;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.mb-icon-btn:hover {
+  background: rgba(255, 245, 236, 0.14);
+  border-color: rgba(255, 238, 220, 0.28);
+}
+
+.mb-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.mb-icon-btn.primary {
+  background: linear-gradient(135deg, #c9755f, #a95645);
+  border-color: rgba(255, 214, 196, 0.35);
+  color: #fff;
+  box-shadow: 0 10px 26px -10px rgba(201, 117, 95, 0.72);
+}
+
+.mb-topbar-title {
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(246, 237, 228, 0.72);
+}
+
+/* ==================== 邮箱主页（Vault） ==================== */
+
+.mb-vault-hero {
+  position: relative;
+  border-radius: 28px;
+  padding: 22px 20px 20px;
+  background: linear-gradient(155deg, rgba(255, 238, 224, 0.1), rgba(186, 108, 86, 0.14));
+  border: 1px solid rgba(255, 232, 214, 0.14);
+  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+  animation: mb-rise 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mb-mailbox-figure {
+  position: relative;
+  width: 82px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.mb-mailbox-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.38));
+}
+
+.mb-flag-arm {
+  transform-origin: 62px 44px;
+  transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mb-flag-arm.raised {
+  transform: rotate(-76deg);
+}
+
+.mb-slot-glow {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.mb-slot-glow.active {
+  opacity: 1;
+  animation: mb-slot-pulse 2s ease-in-out infinite;
+}
+
+@keyframes mb-slot-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.mb-vault-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.mb-vault-kicker {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(246, 215, 190, 0.72);
+  margin-bottom: 4px;
+}
+
+.mb-vault-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  color: #fff6ee;
+}
+
+.mb-vault-sub {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(246, 237, 228, 0.72);
+}
+
+.mb-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.mb-filter-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 245, 236, 0.06);
+  border: 1px solid rgba(255, 238, 220, 0.1);
+}
+
+.mb-filter-pill {
+  border: 0;
+  background: transparent;
+  color: rgba(246, 237, 228, 0.68);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.mb-filter-pill.active {
+  background: rgba(226, 146, 122, 0.24);
+  color: #fff5ec;
+}
+
+.mb-filter-dot {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d86e58;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+.mb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 18px;
+}
+
+.mb-empty-box {
+  margin-top: 12px;
+  padding: 36px 22px;
+  border-radius: 26px;
+  background: rgba(255, 246, 238, 0.045);
+  border: 1px dashed rgba(255, 230, 212, 0.18);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.mb-empty-emblem {
+  width: 58px;
+  height: 58px;
+  border-radius: 20px;
+  background: rgba(214, 128, 104, 0.16);
+  display: grid;
+  place-items: center;
+  color: #f0b19b;
+}
+
+.mb-empty-box h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #fff4ea;
+}
+
+.mb-empty-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(246, 237, 228, 0.65);
+  max-width: 260px;
+}
+
+/* 信箱中的信封卡片 */
+.mb-letter-card {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  border-radius: 22px;
+  padding: 16px 16px 15px;
+  border: 1px solid rgba(255, 236, 220, 0.12);
+  background: rgba(255, 248, 242, 0.065);
+  color: #f6ede4;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, background 0.22s ease;
+}
+
+.mb-letter-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 222, 198, 0.28);
+  background: rgba(255, 248, 242, 0.1);
+}
+
+.mb-letter-card:active {
+  transform: scale(0.985);
+}
+
+.mb-letter-card.is-sealed {
+  background: linear-gradient(135deg, rgba(216, 118, 94, 0.22), rgba(255, 236, 214, 0.08));
+  border-color: rgba(244, 174, 146, 0.42);
+  box-shadow: 0 14px 32px -18px rgba(216, 110, 88, 0.65);
+}
+
+.mb-letter-card.is-sealed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 240, 222, 0.14) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: mb-card-sheen 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes mb-card-sheen {
+  0%, 60% { transform: translateX(-100%); }
+  100% { transform: translateX(120%); }
+}
+
+.mb-mini-env {
+  position: relative;
+  width: 62px;
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #f5e8da, #e5d2be);
+  box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.mb-mini-env-flap {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #eedcc9, #dec7b0);
+  clip-path: polygon(0 0, 100% 0, 50% 60%);
+  border-bottom: 1px solid rgba(110, 74, 52, 0.15);
+}
+
+.mb-mini-env.opened .mb-mini-env-flap {
+  opacity: 0.45;
+  clip-path: polygon(0 0, 100% 0, 50% 34%);
+}
+
+.mb-mini-seal {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  color: rgba(255, 245, 232, 0.92);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.35);
+}
+
+.mb-letter-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.mb-letter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.mb-letter-from {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(246, 212, 186, 0.85);
+}
+
+.mb-letter-status {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 245, 236, 0.1);
+  color: rgba(246, 237, 228, 0.72);
+}
+
+.mb-letter-status.sealed {
+  background: rgba(220, 112, 90, 0.32);
+  color: #ffd9cc;
+}
+
+.mb-letter-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff8f2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mb-letter-meta {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: rgba(246, 237, 228, 0.56);
+}
+
+/* ==================== 火漆印章配色 ==================== */
+
+.seal-crimson {
+  background: radial-gradient(circle at 32% 28%, #df5c52, #9b2626 68%, #6d1616);
+}
+
+.seal-rose {
+  background: radial-gradient(circle at 32% 28%, #e5a198, #b5645e 68%, #833f3b);
+}
+
+.seal-sage {
+  background: radial-gradient(circle at 32% 28%, #8bb096, #4d755c 68%, #31503c);
+}
+
+.seal-amber {
+  background: radial-gradient(circle at 32% 28%, #ecc372, #b8812d 68%, #7d5215);
+}
+
+.seal-midnight {
+  background: radial-gradient(circle at 32% 28%, #758ec2, #364b7a 68%, #1e2d4f);
+}
+
+/* ==================== 写信视图（Compose） ==================== */
+
+.mb-compose-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+  animation: mb-rise 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mb-style-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgba(255, 246, 238, 0.06);
+  border: 1px solid rgba(255, 236, 218, 0.12);
+}
+
+.mb-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mb-style-label {
+  font-size: 12px;
+  color: rgba(246, 237, 228, 0.72);
+  flex-shrink: 0;
+}
+
+.mb-swatch-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mb-paper-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 238, 220, 0.16);
+  background: rgba(255, 245, 236, 0.08);
+  color: rgba(246, 237, 228, 0.78);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mb-paper-chip.active {
+  background: rgba(235, 165, 138, 0.28);
+  border-color: rgba(255, 214, 192, 0.55);
+  color: #fff;
+}
+
+.mb-seal-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32);
+}
+
+.mb-seal-swatch.active {
+  transform: scale(1.16);
+  border-color: #fff3e5;
+}
+
+/* 信纸质感卡片（写信 & 读信共用） */
+.stationery-sheet {
+  position: relative;
+  border-radius: 24px;
+  padding: 24px 22px 22px;
+  box-shadow: 0 28px 60px -24px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  transition: background 0.35s ease, color 0.35s ease;
+}
+
+.stationery-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: 16px;
+  border: 1px solid currentColor;
+  opacity: 0.11;
+  pointer-events: none;
+}
+
+.stationery-sheet.paper-cream {
+  background:
+    repeating-linear-gradient(
+      transparent 0px,
+      transparent 31px,
+      rgba(140, 108, 82, 0.09) 31px,
+      rgba(140, 108, 82, 0.09) 32px
+    ),
+    linear-gradient(165deg, #fbf5eb, #f2e6d5);
+  color: #3b2d24;
+}
+
+.stationery-sheet.paper-blush {
+  background:
+    repeating-linear-gradient(
+      transparent 0px,
+      transparent 31px,
+      rgba(168, 98, 92, 0.09) 31px,
+      rgba(168, 98, 92, 0.09) 32px
+    ),
+    linear-gradient(165deg, #fcf1ee, #f3dfd9);
+  color: #462a28;
+}
+
+.stationery-sheet.paper-mist {
+  background:
+    repeating-linear-gradient(
+      transparent 0px,
+      transparent 31px,
+      rgba(86, 108, 128, 0.09) 31px,
+      rgba(86, 108, 128, 0.09) 32px
+    ),
+    linear-gradient(165deg, #f2f5f8, #e2e9ef);
+  color: #273542;
+}
+
+.stationery-sheet.paper-night {
+  background:
+    repeating-linear-gradient(
+      transparent 0px,
+      transparent 31px,
+      rgba(232, 200, 152, 0.08) 31px,
+      rgba(232, 200, 152, 0.08) 32px
+    ),
+    linear-gradient(165deg, #25222a, #19171e);
+  color: #f3e6d6;
+}
+
+.stationery-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  opacity: 0.58;
+  margin-bottom: 14px;
+}
+
+.stationery-title-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px dashed rgba(128, 100, 82, 0.28);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 20px;
+  font-weight: 600;
+  padding: 0 0 10px;
+  margin-bottom: 14px;
+  outline: none;
+}
+
+.stationery-title-input::placeholder {
+  color: inherit;
+  opacity: 0.4;
+}
+
+.stationery-body-input {
+  width: 100%;
+  min-height: 200px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 32px;
+  resize: vertical;
+  outline: none;
+}
+
+.stationery-body-input::placeholder {
+  color: inherit;
+  opacity: 0.38;
+}
+
+.stationery-signoff-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(128, 100, 82, 0.22);
+}
+
+.stationery-signoff-input {
+  width: 180px;
+  text-align: right;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 14px;
+  outline: none;
+}
+
+.stationery-signoff-input::placeholder {
+  color: inherit;
+  opacity: 0.42;
+}
+
+.mb-send-btn {
+  width: 100%;
+  padding: 15px 18px;
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #cf7960, #a95243);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 18px 34px -14px rgba(207, 121, 96, 0.72);
+  transition: transform 0.16s ease, opacity 0.2s ease;
+}
+
+.mb-send-btn:active {
+  transform: scale(0.98);
+}
+
+.mb-send-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ==================== 核心电影感 3D 舞台（寄信 & 拆信） ==================== */
+
+.cinema-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 460px;
+  padding: 16px 6px 32px;
+  perspective: 1200px;
+}
+
+/* 顶部投递邮箱目标（寄信动画第 4-5 阶段） */
+.cinema-mailbox-dock {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-22px) scale(0.84);
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+  pointer-events: none;
+}
+
+.cinema-mailbox-dock.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.cinema-mailbox-dock.posted {
+  animation: mb-dock-celebrate 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes mb-dock-celebrate {
+  0% { transform: translateX(-50%) scale(1); }
+  45% { transform: translateX(-50%) scale(1.09); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+
+.cinema-dock-svg {
+  width: 118px;
+  height: 108px;
+  overflow: visible;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.52));
+}
+
+/* 3D 物理信封本体 */
+.env-3d-wrap {
+  position: relative;
+  width: 300px;
+  height: 204px;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease;
+}
+
+.env-3d-wrap.is-floating {
+  animation: mb-env-float 3.6s ease-in-out infinite;
+}
+
+@keyframes mb-env-float {
+  0%, 100% { transform: translateY(0) rotateZ(-0.6deg) rotateX(4deg); }
+  50% { transform: translateY(-9px) rotateZ(0.8deg) rotateX(8deg); }
+}
+
+.env-3d-wrap.fly-to-mailbox {
+  transform: translateY(-176px) scale(0.22) rotateZ(-14deg) rotateX(28deg);
+  opacity: 0;
+  transition: transform 0.88s cubic-bezier(0.5, 0, 0.25, 1), opacity 0.55s ease 0.34s;
+}
+
+.env-3d-wrap.recede-away {
+  transform: translateY(96px) scale(0.84) rotateX(-12deg);
+  opacity: 0;
+  transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+.env-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #dfcab4, #cfb69d);
+  box-shadow: 0 32px 64px -18px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 240, 224, 0.28);
+}
+
+.env-inner-lining {
+  position: absolute;
+  inset: 6px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 25%, rgba(196, 130, 108, 0.28), rgba(124, 86, 68, 0.16));
+}
+
+/* 信封内的信纸（可折叠滑入 & 抽出展开） */
+.env-letter-slip {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  height: 186px;
+  border-radius: 12px;
+  padding: 16px 16px 12px;
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.4);
+  transform-origin: center bottom;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.env-letter-slip.paper-cream {
+  background: linear-gradient(170deg, #fdf8f0, #f1e4d2);
+  color: #3c2e25;
+}
+
+.env-letter-slip.paper-blush {
+  background: linear-gradient(170deg, #fcf1ee, #f2dcd6);
+  color: #482b29;
+}
+
+.env-letter-slip.paper-mist {
+  background: linear-gradient(170deg, #f3f6f9, #e1e9f0);
+  color: #273644;
+}
+
+.env-letter-slip.paper-night {
+  background: linear-gradient(170deg, #27242e, #1a1820);
+  color: #f3e6d6;
+}
+
+.env-letter-slip.above-ready {
+  transform: translateY(-136px) scale(1.03);
+}
+
+.env-letter-slip.folding-in {
+  transform: translateY(-6px) scale(0.95) rotateX(14deg);
+}
+
+.env-letter-slip.tucked {
+  transform: translateY(4px) scale(0.92);
+}
+
+.env-letter-slip.extracting-out {
+  transform: translateY(-158px) scale(1.08);
+  z-index: 9;
+  box-shadow: 0 28px 60px -14px rgba(0, 0, 0, 0.58);
+}
+
+.slip-title {
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slip-lines {
+  font-size: 12px;
+  line-height: 1.7;
+  opacity: 0.72;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 信封前袋（V字形折叠遮挡层，让信纸真正“装进”信封里） */
+.env-front-pocket {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.env-front-pocket::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(168deg, #f6eadc, #e5d2be 56%, #d9c2aa);
+  clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%);
+}
+
+.env-front-pocket::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(120, 82, 58, 0.14));
+  clip-path: polygon(0 100%, 50% 48%, 100% 100%);
+}
+
+/* 3D 顶部信封盖 */
+.env-flap-3d {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 122px;
+  transform-origin: top center;
+  transform-style: preserve-3d;
+  z-index: 6;
+  transition: transform 0.78s cubic-bezier(0.4, 0, 0.2, 1), z-index 0s linear 0.3s;
+}
+
+.env-flap-3d.is-open {
+  transform: rotateX(176deg);
+  z-index: 1;
+}
+
+.env-flap-face {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  border-top-left-radius: 14px;
+  border-top-right-radius: 14px;
+  background: linear-gradient(180deg, #f4e7d8, #e0cbb5);
+  box-shadow: inset 0 -10px 18px rgba(105, 68, 45, 0.12);
+}
+
+/* 3D 火漆印章 */
+.wax-seal-btn {
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  transform: translate(-50%, -50%) scale(1);
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 245, 234, 0.94);
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.42),
+    inset 0 2px 5px rgba(255, 255, 255, 0.38),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.34);
+  cursor: pointer;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
+}
+
+.wax-seal-btn::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 240, 224, 0.32);
+  pointer-events: none;
+}
+
+.wax-seal-btn.is-interactive::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 222, 184, 0.62);
+  animation: mb-seal-pulse 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes mb-seal-pulse {
+  0% { transform: scale(0.88); opacity: 0.85; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+.wax-seal-btn.hidden-before-stamp {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(2.1);
+  pointer-events: none;
+}
+
+.wax-seal-btn.stamping {
+  animation: mb-wax-stamp 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes mb-wax-stamp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.15);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.86);
+  }
+  75% {
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.wax-seal-btn.breaking {
+  animation: mb-wax-break 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes mb-wax-break {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.24) rotate(8deg);
+    filter: brightness(1.35);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.8) rotate(-12deg);
+  }
+}
+
+/* 印章盖下 / 拆开时的星光迸射 */
+.seal-spark-burst {
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.seal-spark {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7df, #f5b971);
+  box-shadow: 0 0 10px rgba(255, 214, 150, 0.9);
+  animation: mb-spark-fly 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes mb-spark-fly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) scale(1.1);
+  }
+}
+
+.cinema-caption {
+  margin-top: 38px;
+  text-align: center;
+  max-width: 310px;
+  animation: mb-rise 0.35s ease;
+}
+
+.cinema-caption-title {
+  margin: 0;
+  font-size: 19px;
+  color: #fff5ec;
+}
+
+.cinema-caption-sub {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(246, 237, 228, 0.72);
+}
+
+/* ==================== 全屏展开阅读信纸（Reading） ==================== */
+
+.reading-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 24px;
+  animation: mb-letter-unfold 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mb-letter-unfold {
+  0% {
+    opacity: 0;
+    transform: translateY(34px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.reading-seal-corner {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 245, 234, 0.92);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+.reading-title {
+  margin: 0 42px 14px 0;
+  font-size: 22px;
+  line-height: 1.35;
+}
+
+.reading-body {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 32px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 160px;
+}
+
+.reading-footer {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(128, 100, 82, 0.24);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reading-stamp-date {
+  font-size: 11.5px;
+  opacity: 0.6;
+}
+
+.reading-signoff {
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.reading-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.reading-secondary-row {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.mb-ghost-link {
+  border: 0;
+  background: transparent;
+  color: rgba(246, 237, 228, 0.64);
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.mb-ghost-link:hover {
+  color: #fff2e6;
+}
+
+.mb-ghost-link.danger {
+  color: rgba(244, 152, 138, 0.85);
+}

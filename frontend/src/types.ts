@@ -56,6 +56,21 @@ export type Memory = {
   created_at: string
 }
 
+export type SealColor = 'crimson' | 'rose' | 'sage' | 'amber' | 'midnight'
+export type PaperTheme = 'cream' | 'blush' | 'mist' | 'night'
+
+export type Letter = {
+  id: number
+  sender_id: number
+  title: string
+  content: string
+  sign_off: string | null
+  seal_color: SealColor
+  paper_theme: PaperTheme
+  opened_at: string | null
+  created_at: string
+}
+
 export const MOOD_OPTIONS = [
   { type: '开心', emoji: '😊', label: '开心' },
   { type: '平静', emoji: '🌿', label: '平静' },

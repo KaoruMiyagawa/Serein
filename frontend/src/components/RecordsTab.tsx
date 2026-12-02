@@ -1,11 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { formatChineseDate, getDaysFromAnniversary, getTodayIsoDate } from '../api'
-import type { Anniversary, Memory } from '../types'
+import type { Anniversary, Letter, Memory, User } from '../types'
 import { AuthImage } from './AuthImage'
 
 type RecordsTabProps = {
+  user: User
   anniversaries: Anniversary[]
   memories: Memory[]
+  letters: Letter[]
   isSubmitting: boolean
   onCreateAnniversary: (title: string, date: string) => Promise<void>
   onUpdateAnniversary: (id: number, title: string, date: string) => Promise<void>
@@ -18,12 +21,15 @@ type RecordsTabProps = {
   }) => Promise<void>
   onUpdateMemory: (id: number, payload: { title: string; content: string; date: string }) => Promise<void>
   onDeleteMemory: (id: number) => Promise<void>
+  onOpenMailbox: (mode: 'mailbox' | 'compose' | 'open-letter', letterId?: number) => void
   onNotifyError: (message: string) => void
 }
 
 export function RecordsTab({
+  user,
   anniversaries,
   memories,
+  letters,
   isSubmitting,
   onCreateAnniversary,
   onUpdateAnniversary,
@@ -31,6 +37,7 @@ export function RecordsTab({
   onCreateMemory,
   onUpdateMemory,
   onDeleteMemory,
+  onOpenMailbox,
   onNotifyError,
 }: RecordsTabProps) {
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -55,6 +62,8 @@ export function RecordsTab({
   const firstAnniversary = anniversaries[0]
   const coverDays = firstAnniversary ? Math.max(0, getDaysFromAnniversary(firstAnniversary.anniversary_date)) : null
   const isEditing = editingId !== null
+  const unreadLetters = letters.filter((item) => item.sender_id !== user.id && !item.opened_at)
+  const latestUnreadLetter = unreadLetters[0] ?? null
 
   const availableMonths = Array.from(
     new Set(memories.map((item) => item.memory_date.slice(0, 7)).filter(Boolean)),
@@ -155,21 +164,63 @@ export function RecordsTab({
   }
 
   return (
-    <div className="tab-stack">
-      {/* 杂志封面式相伴天数 */}
-      <section className="s-hero-card">
-        <div className="archive-cover-kicker">OUR ARCHIVE</div>
-        <h1 className="archive-cover-days serif-display">
-          {coverDays !== null ? `${coverDays} 天` : '我们的故事'}
-        </h1>
-        <p className="archive-cover-meta">
-          {firstAnniversary
-            ? `从 ${firstAnniversary.anniversary_date} 起 · 已收藏 ${memories.length} 段回忆`
-            : `已收藏 ${memories.length} 段回忆，点左下角「记一笔」添加第一个纪念日`}
-        </p>
-      </section>
+    <>
+      <div className="tab-stack">
+        {/* 杂志封面式相伴天数 */}
+        <section className="s-hero-card">
+          <div className="archive-cover-kicker">OUR ARCHIVE</div>
+          <h1 className="archive-cover-days serif-display">
+            {coverDays !== null ? `${coverDays} 天` : '我们的故事'}
+          </h1>
+          <p className="archive-cover-meta">
+            {firstAnniversary
+              ? `从 ${firstAnniversary.anniversary_date} 起 · 已收藏 ${memories.length} 段回忆`
+              : `已收藏 ${memories.length} 段回忆 · ${letters.length} 封信件`}
+          </p>
+        </section>
 
-      {/* 重要日子列表 */}
+        {/* 时光信箱入口卡 */}
+        <section className={`s-card mailbox-entry-card ${latestUnreadLetter ? 'has-unread' : ''}`}>
+          <div className="mailbox-entry-main" onClick={() => onOpenMailbox(latestUnreadLetter ? 'open-letter' : 'mailbox', latestUnreadLetter?.id)}>
+            <div className={`entry-env-icon ${latestUnreadLetter ? 'is-ringing' : ''}`} aria-hidden="true">
+              <div className="entry-env-flap" />
+              <span className={`entry-env-seal seal-${latestUnreadLetter?.seal_color ?? 'crimson'}`}>♥</span>
+            </div>
+            <div className="mailbox-entry-copy">
+              <div className="mailbox-entry-title-row">
+                <span className="mailbox-entry-title serif-display">时光信箱</span>
+                {unreadLetters.length > 0 ? (
+                  <span className="mailbox-entry-badge">{unreadLetters.length} 封未拆</span>
+                ) : (
+                  <span className="mailbox-entry-count">共 {letters.length} 封</span>
+                )}
+              </div>
+              <p className="mailbox-entry-desc">
+                {latestUnreadLetter
+                  ? `收到新信「${latestUnreadLetter.title}」，轻触拆开火漆印章`
+                  : '把温柔装进信封，盖上火漆印章投给 TA'}
+              </p>
+            </div>
+          </div>
+          <div className="mailbox-entry-actions">
+            <button
+              className="entry-action-pill"
+              type="button"
+              onClick={() => onOpenMailbox('mailbox')}
+            >
+              打开信箱
+            </button>
+            <button
+              className="entry-action-pill accent"
+              type="button"
+              onClick={() => onOpenMailbox('compose')}
+            >
+              ✎ 写一封信
+            </button>
+          </div>
+        </section>
+
+        {/* 重要日子列表 */}
       <section className="s-card anniv-list-card">
         <div className="panel-head">
           <span>重要日子</span>
@@ -268,7 +319,18 @@ export function RecordsTab({
         )}
 
         {visibleMemories.length === 0 ? (
-          <div className="s-card empty-hint">时间线还空着，点左下角「记一笔」收藏第一段回忆</div>
+          <div className="s-card timeline-empty-card">
+            <div className="timeline-empty-icon" aria-hidden="true">✦</div>
+            <p className="timeline-empty-title serif-display">时间线还空着</p>
+            <p className="timeline-empty-sub">记录一次散步、一顿晚饭，或一张舍不得删的照片</p>
+            <button
+              className="entry-action-pill accent"
+              type="button"
+              onClick={() => openCreateSheet('memory')}
+            >
+              + 收藏第一段回忆
+            </button>
+          </div>
         ) : (
           <div className="timeline-list">
             <div className="timeline-line" aria-hidden="true" />
@@ -335,129 +397,137 @@ export function RecordsTab({
           </div>
         )}
       </section>
+      </div>
 
-      {/* 悬浮记一笔按钮 */}
-      <button className="fab-add" type="button" onClick={() => openCreateSheet('memory')}>
-        <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.3" viewBox="0 0 24 24" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
-        </svg>
-        记一笔
-      </button>
+      {/* 悬浮记一笔按钮（放在 .tab-stack 外层，避免受入场 transform 影响定位） */}
+      {createPortal(
+        <button className="fab-add" type="button" onClick={() => openCreateSheet('memory')}>
+          <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.3" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
+          </svg>
+          记一笔
+        </button>,
+        document.body,
+      )}
 
       {/* 底部抽屉（新建 / 编辑共用） */}
-      {sheetOpen && (
-        <div
-          className="sheet-backdrop"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeSheet()
-          }}
-        >
-          <div className="sheet-panel" role="dialog" aria-modal="true" aria-label={isEditing ? '编辑记录' : '新增记录'}>
-            <div className="sheet-handle" />
-            <div className="sheet-header">
-              {isEditing ? (
-                <strong className="sheet-edit-title serif-display">
-                  {sheetMode === 'memory' ? '编辑回忆' : '编辑纪念日'}
-                </strong>
-              ) : (
-                <div className="segment-tabs">
-                  <button
-                    type="button"
-                    className={sheetMode === 'memory' ? 'active' : ''}
-                    onClick={() => setSheetMode('memory')}
-                  >
-                    写回忆
-                  </button>
-                  <button
-                    type="button"
-                    className={sheetMode === 'anniversary' ? 'active' : ''}
-                    onClick={() => setSheetMode('anniversary')}
-                  >
-                    记纪念日
-                  </button>
-                </div>
-              )}
-              <button className="text-btn" type="button" onClick={closeSheet}>
-                关闭
-              </button>
-            </div>
+      {sheetOpen &&
+        createPortal(
+          <div
+            className="sheet-backdrop"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) closeSheet()
+            }}
+          >
+            <div className="sheet-panel" role="dialog" aria-modal="true" aria-label={isEditing ? '编辑记录' : '新增记录'}>
+              <div className="sheet-handle" />
+              <div className="sheet-header">
+                {isEditing ? (
+                  <strong className="sheet-edit-title serif-display">
+                    {sheetMode === 'memory' ? '编辑回忆' : '编辑纪念日'}
+                  </strong>
+                ) : (
+                  <div className="segment-tabs">
+                    <button
+                      type="button"
+                      className={sheetMode === 'memory' ? 'active' : ''}
+                      onClick={() => setSheetMode('memory')}
+                    >
+                      写回忆
+                    </button>
+                    <button
+                      type="button"
+                      className={sheetMode === 'anniversary' ? 'active' : ''}
+                      onClick={() => setSheetMode('anniversary')}
+                    >
+                      记纪念日
+                    </button>
+                  </div>
+                )}
+                <button className="text-btn" type="button" onClick={closeSheet}>
+                  关闭
+                </button>
+              </div>
 
-            <form className="auth-form" onSubmit={handleSubmit}>
-              <input
-                className="s-input"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder={sheetMode === 'memory' ? '给这一刻起个标题…' : '纪念日名称，例如：在一起'}
-                maxLength={100}
-                required
-              />
-              <input
-                className="s-input"
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                required
-              />
-              {sheetMode === 'memory' && (
-                <>
-                  <textarea
-                    className="s-textarea"
-                    value={content}
-                    onChange={(event) => setContent(event.target.value)}
-                    placeholder="把今天发生的小事写下来…"
-                    maxLength={1000}
-                    required
-                  />
-                  {!isEditing && (
-                    <>
-                      <label className="upload-zone">
-                        <div className="upload-zone-top">
-                          <span>添加一张照片（可选）</span>
-                          <span className="upload-chip">{file ? '更换照片' : '选择照片'}</span>
-                        </div>
-                        <small>支持 JPG、PNG、WEBP，最大 5MB</small>
-                        <input
-                          className="sr-file-input"
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(event) => {
-                            const selected = event.target.files?.[0] ?? null
-                            if (!selected) return
-                            if (selected.size > 5 * 1024 * 1024) {
-                              onNotifyError('图片不能超过 5MB')
-                              event.currentTarget.value = ''
-                              return
-                            }
-                            setFile(selected)
-                            setPreviewUrl(URL.createObjectURL(selected))
-                          }}
-                        />
-                      </label>
-                      {previewUrl && <img className="upload-preview" src={previewUrl} alt="待上传回忆预览" />}
-                    </>
-                  )}
-                </>
-              )}
-              <button className="primary-btn" type="submit" disabled={isSubmitting}>
-                {isSubmitting
-                  ? '保存中…'
-                  : isEditing
-                    ? '保存修改'
-                    : sheetMode === 'memory'
-                      ? '保存到我们的时间线'
-                      : '保存纪念日'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+              <form className="auth-form" onSubmit={handleSubmit}>
+                <input
+                  className="s-input"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder={sheetMode === 'memory' ? '给这一刻起个标题…' : '纪念日名称，例如：在一起'}
+                  maxLength={100}
+                  required
+                />
+                <input
+                  className="s-input"
+                  type="date"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                  required
+                />
+                {sheetMode === 'memory' && (
+                  <>
+                    <textarea
+                      className="s-textarea"
+                      value={content}
+                      onChange={(event) => setContent(event.target.value)}
+                      placeholder="把今天发生的小事写下来…"
+                      maxLength={1000}
+                      required
+                    />
+                    {!isEditing && (
+                      <>
+                        <label className="upload-zone">
+                          <div className="upload-zone-top">
+                            <span>添加一张照片（可选）</span>
+                            <span className="upload-chip">{file ? '更换照片' : '选择照片'}</span>
+                          </div>
+                          <small>支持 JPG、PNG、WEBP，最大 5MB</small>
+                          <input
+                            className="sr-file-input"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={(event) => {
+                              const selected = event.target.files?.[0] ?? null
+                              if (!selected) return
+                              if (selected.size > 5 * 1024 * 1024) {
+                                onNotifyError('图片不能超过 5MB')
+                                event.currentTarget.value = ''
+                                return
+                              }
+                              setFile(selected)
+                              setPreviewUrl(URL.createObjectURL(selected))
+                            }}
+                          />
+                        </label>
+                        {previewUrl && <img className="upload-preview" src={previewUrl} alt="待上传回忆预览" />}
+                      </>
+                    )}
+                  </>
+                )}
+                <button className="primary-btn" type="submit" disabled={isSubmitting}>
+                  {isSubmitting
+                    ? '保存中…'
+                    : isEditing
+                      ? '保存修改'
+                      : sheetMode === 'memory'
+                        ? '保存到我们的时间线'
+                        : '保存纪念日'}
+                </button>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* 图片大图预览 */}
-      {lightboxUrl && (
-        <div className="lightbox-backdrop" onClick={() => setLightboxUrl('')}>
-          <img className="lightbox-img" src={lightboxUrl} alt="回忆大图" />
-        </div>
-      )}
-    </div>
+      {lightboxUrl &&
+        createPortal(
+          <div className="lightbox-backdrop" onClick={() => setLightboxUrl('')}>
+            <img className="lightbox-img" src={lightboxUrl} alt="回忆大图" />
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }

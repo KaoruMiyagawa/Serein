@@ -5,6 +5,7 @@ import {
   getMoodEmoji,
   getMoodLabel,
   type Anniversary,
+  type Letter,
   type Mood,
   type SpaceMessage,
   type TabKey,
@@ -29,11 +30,13 @@ type TodayTabProps = {
   moods: Mood[]
   anniversaries: Anniversary[]
   messages: SpaceMessage[]
+  letters: Letter[]
   unreadMessages: number
   isSubmitting: boolean
   onCheckIn: (note: string) => Promise<void>
   onSaveMood: (moodType: string, note: string) => Promise<void>
   onJumpTab: (tab: TabKey) => void
+  onOpenMailbox: (mode: 'mailbox' | 'compose' | 'open-letter', letterId?: number) => void
 }
 
 export function TodayTab({
@@ -43,11 +46,13 @@ export function TodayTab({
   moods,
   anniversaries,
   messages,
+  letters,
   unreadMessages,
   isSubmitting,
   onCheckIn,
   onSaveMood,
   onJumpTab,
+  onOpenMailbox,
 }: TodayTabProps) {
   const [checkInNote, setCheckInNote] = useState('')
   const [noteInput, setNoteInput] = useState('')
@@ -68,6 +73,8 @@ export function TodayTab({
   const firstAnniversary = anniversaries[0]
   const daysTogether = firstAnniversary ? Math.max(0, getDaysFromAnniversary(firstAnniversary.anniversary_date)) : null
   const latestMessage = messages[0]
+  const unreadLetters = letters.filter((item) => item.sender_id !== user.id && !item.opened_at)
+  const latestUnreadLetter = unreadLetters[0] ?? null
 
   async function handleCheckInSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -122,6 +129,31 @@ export function TodayTab({
         <h1 className="greeting-title serif-display">{greeting.title}</h1>
         <p className="greeting-sub">{greeting.subtitle}</p>
       </div>
+
+      {/* 未拆封信件即时提醒（有新信时在今天页置顶醒目呈现） */}
+      {latestUnreadLetter && (
+        <button
+          type="button"
+          className="s-card mailbox-entry-card has-unread today-letter-alert"
+          onClick={() => onOpenMailbox('open-letter', latestUnreadLetter.id)}
+        >
+          <div className="mailbox-entry-main">
+            <div className="entry-env-icon is-ringing" aria-hidden="true">
+              <div className="entry-env-flap" />
+              <span className={`entry-env-seal seal-${latestUnreadLetter.seal_color}`}>♥</span>
+            </div>
+            <div className="mailbox-entry-copy">
+              <div className="mailbox-entry-title-row">
+                <span className="mailbox-entry-title serif-display">你有一封新信件</span>
+                <span className="mailbox-entry-badge">未拆封</span>
+              </div>
+              <p className="mailbox-entry-desc">
+                「{latestUnreadLetter.title}」· 轻触揭开火漆印章拆信 ›
+              </p>
+            </div>
+          </div>
+        </button>
+      )}
 
       {/* 仪式感今日打卡主卡 */}
       <section className="s-hero-card">
@@ -250,6 +282,41 @@ export function TodayTab({
           <span className="dual-card-link">去聊天 ›</span>
         </button>
       </div>
+
+      {/* 情侣信箱常驻入口 */}
+      {!latestUnreadLetter && (
+        <section className="s-card mailbox-entry-card">
+          <div className="mailbox-entry-main" onClick={() => onOpenMailbox('mailbox')}>
+            <div className="entry-env-icon" aria-hidden="true">
+              <div className="entry-env-flap" />
+              <span className="entry-env-seal seal-crimson">♥</span>
+            </div>
+            <div className="mailbox-entry-copy">
+              <div className="mailbox-entry-title-row">
+                <span className="mailbox-entry-title serif-display">情侣信箱</span>
+                <span className="mailbox-entry-count">共 {letters.length} 封</span>
+              </div>
+              <p className="mailbox-entry-desc">写一封装进信封、盖上火漆印章的信给 TA</p>
+            </div>
+          </div>
+          <div className="mailbox-entry-actions">
+            <button
+              className="entry-action-pill"
+              type="button"
+              onClick={() => onOpenMailbox('mailbox')}
+            >
+              查看信箱
+            </button>
+            <button
+              className="entry-action-pill accent"
+              type="button"
+              onClick={() => onOpenMailbox('compose')}
+            >
+              ✎ 写一封信
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
