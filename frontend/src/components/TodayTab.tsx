@@ -67,6 +67,10 @@ export function TodayTab({
   const [questionExpanded, setQuestionExpanded] = useState(false)
   const [questionInput, setQuestionInput] = useState('')
   const [poking, setPoking] = useState(false)
+  const [moodSyncedTick, setMoodSyncedTick] = useState(0)
+  const [hasPokedBefore, setHasPokedBefore] = useState(
+    () => localStorage.getItem('serein_poke_discovered') === '1',
+  )
 
   const displayName = user.nickname || user.login
   const avatarChar = displayName.slice(0, 1)
@@ -100,6 +104,7 @@ export function TodayTab({
   async function handleMoodChipClick(moodType: string) {
     if (isSubmitting) return
     await onSaveMood(moodType, noteInput.trim() || myMood?.note || '')
+    setMoodSyncedTick((t) => t + 1)
   }
 
   async function handleMoodNoteSubmit(event: FormEvent<HTMLFormElement>) {
@@ -107,11 +112,16 @@ export function TodayTab({
     if (!noteInput.trim() || isSubmitting) return
     await onSaveMood(myMood?.mood_type || '平静', noteInput.trim())
     setNoteInput('')
+    setMoodSyncedTick((t) => t + 1)
   }
 
   async function handlePokeClick() {
     if (poking) return
     setPoking(true)
+    if (!hasPokedBefore) {
+      setHasPokedBefore(true)
+      localStorage.setItem('serein_poke_discovered', '1')
+    }
     await onPokePartner()
     window.setTimeout(() => setPoking(false), 700)
   }
@@ -136,15 +146,18 @@ export function TodayTab({
             <div className="capsule-note">{myMood?.note || '点下面选一个此刻的心情'}</div>
           </div>
         </div>
-        <button
-          type="button"
-          className={`capsule-poke-btn ${poking ? 'is-poking' : ''}`}
-          onClick={handlePokeClick}
-          title="轻轻戳一下 TA，发送想你心跳"
-          aria-label="轻轻戳一下另一半"
-        >
-          ♥
-        </button>
+        <div className="capsule-poke-wrap">
+          <button
+            type="button"
+            className={`capsule-poke-btn ${poking ? 'is-poking' : ''}`}
+            onClick={handlePokeClick}
+            title="轻轻戳一下 TA，发送想你心跳"
+            aria-label="轻轻戳一下另一半"
+          >
+            ♥
+          </button>
+          {!hasPokedBefore && <span className="poke-first-hint">轻点戳TA</span>}
+        </div>
         <div className="capsule-person right">
           <div className="capsule-meta">
             <div className="capsule-name">
@@ -196,7 +209,7 @@ export function TodayTab({
       )}
 
       {/* 仪式感今日打卡主卡 */}
-      <section className="s-hero-card">
+      <section className={`s-hero-card ${bothDone ? 'is-both-done' : ''}`}>
         {showSparkles && (
           <div className="sparkle-layer" aria-hidden="true">
             {SPARKLE_OFFSETS.map(([tx, ty], index) => (
@@ -213,12 +226,16 @@ export function TodayTab({
           <span className="hero-badge">{bothDone ? '已点亮 ✨' : myChecked ? '等 TA 点亮' : '等你来点亮'}</span>
         </div>
         <div className="hero-count-row">
-          <div className="hero-count serif-display">
+          <div key={checkInCount} className="hero-count serif-display mi-num-pop">
             {checkInCount} <span>/ 2</span>
           </div>
           <div className="hero-streak-stats">
-            <span className="hero-stat-pill">🔥 连续 {todayCheckIn?.current_streak_days ?? 0} 天</span>
-            <span className="hero-stat-pill">累计 {todayCheckIn?.total_days ?? 0} 天</span>
+            <span key={`s-${todayCheckIn?.current_streak_days ?? 0}`} className="hero-stat-pill mi-num-pop">
+              🔥 连续 {todayCheckIn?.current_streak_days ?? 0} 天
+            </span>
+            <span key={`t-${todayCheckIn?.total_days ?? 0}`} className="hero-stat-pill mi-num-pop">
+              累计 {todayCheckIn?.total_days ?? 0} 天
+            </span>
           </div>
         </div>
         <p className="hero-desc">
@@ -247,19 +264,25 @@ export function TodayTab({
             maxLength={200}
           />
           <button
-            className={`hero-action-btn ${myChecked && !checkInNote.trim() ? 'done' : ''}`}
+            className={`hero-action-btn ${myChecked && !checkInNote.trim() ? 'done' : ''} ${isSubmitting ? 'is-loading' : ''}`}
             type="submit"
             disabled={isSubmitting || (myChecked && !checkInNote.trim())}
           >
-            {isSubmitting
-              ? '点亮中…'
-              : myChecked
-                ? checkInNote.trim()
-                  ? '更新打卡寄语'
-                  : bothDone
-                    ? '✓ 今日已共同完成'
-                    : '✓ 我已完成今日打卡'
-                : '轻点，一起点亮今天'}
+            {isSubmitting ? (
+              <span className="mi-btn-loading">
+                <span className="mi-spinner" aria-hidden="true" /> 点亮中…
+              </span>
+            ) : myChecked ? (
+              checkInNote.trim() ? (
+                '更新打卡寄语'
+              ) : bothDone ? (
+                '✓ 今日已共同完成'
+              ) : (
+                '✓ 我已完成今日打卡'
+              )
+            ) : (
+              '轻点，一起点亮今天'
+            )}
           </button>
         </form>
       </section>
@@ -268,7 +291,13 @@ export function TodayTab({
       <section className="s-card mood-panel">
         <div className="panel-head">
           <span>此刻的心情</span>
-          <small>点一下即可同步给 TA</small>
+          {moodSyncedTick > 0 ? (
+            <small key={moodSyncedTick} className="mi-inline-synced">
+              ✓ 已同步给 TA
+            </small>
+          ) : (
+            <small>点一下即可同步给 TA</small>
+          )}
         </div>
         <div className="mood-chips">
           {MOOD_OPTIONS.map((item) => {
@@ -349,15 +378,22 @@ export function TodayTab({
                 </div>
               ) : (
                 <form className="daily-q-form" onSubmit={handleQuestionSubmit}>
-                  <input
-                    className="s-input"
-                    value={questionInput}
-                    onChange={(e) => setQuestionInput(e.target.value)}
-                    placeholder="写下你的回答，双方都答完才能互相看到…"
-                    maxLength={400}
-                  />
+                  <div className="mi-input-wrap">
+                    <input
+                      className="s-input"
+                      value={questionInput}
+                      onChange={(e) => setQuestionInput(e.target.value)}
+                      placeholder="写下你的回答，双方都答完才能互相看到…"
+                      maxLength={400}
+                    />
+                    {questionInput.length > 0 && (
+                      <span className={`mi-char-count ${questionInput.length > 350 ? 'near-limit' : ''}`}>
+                        {questionInput.length}/400
+                      </span>
+                    )}
+                  </div>
                   <button className="mood-save-btn" type="submit" disabled={isSubmitting || !questionInput.trim()}>
-                    提交
+                    {isSubmitting ? '提交中…' : '提交'}
                   </button>
                 </form>
               )}
