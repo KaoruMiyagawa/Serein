@@ -6,3 +6,4 @@ python-multipart
 sqlalchemy>=2.0
 python-dotenv
 pymysql
+httpx>=0.27

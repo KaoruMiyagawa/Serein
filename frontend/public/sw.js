@@ -1,4 +1,4 @@
-const CACHE_NAME = 'serein-static-v2'
+const CACHE_NAME = 'serein-static-v3'
 const PRECACHE_URLS = [
   '/serein-icon.svg',
   '/apple-touch-icon.png',
@@ -27,9 +27,14 @@ self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url)
   if (requestUrl.origin !== self.location.origin) return
 
-  // 页面与清单优先走网络，确保图标和更新立刻生效，仅离线时回退缓存。
+  // 页面导航强制绕过 HTTP 缓存，确保线上发版后打开立刻看到最新版本
+  const fetchRequest =
+    event.request.mode === 'navigate'
+      ? new Request(event.request, { cache: 'no-cache' })
+      : event.request
+
   event.respondWith(
-    fetch(event.request)
+    fetch(fetchRequest)
       .then((response) => {
         if (response.ok) {
           const clone = response.clone()
