@@ -19,25 +19,32 @@ import {
   type SendLetterPayload,
 } from './components/MailboxStudio'
 import { MeTab } from './components/MeTab'
+import { PetWardrobeModal } from './components/PetWardrobeModal'
 import { RecordsTab } from './components/RecordsTab'
 import { TodayTab } from './components/TodayTab'
+import { mailboxSound, readSoundEnabled } from './mailboxSound'
 import {
   getMoodCatReaction,
   type Anniversary,
   type AtmospherePreference,
   type AuthMode,
   type CoupleSpace,
+  type DailyQuestion,
   type Letter,
   type Memory,
   type Mood,
   type OAuthProvider,
   type OAuthProviderStatus,
+  type PetAccessory,
+  type PetCoat,
   type PetExpression,
+  type PetStatus,
   type SpaceMessage,
   type TabKey,
   type TimeAtmosphere,
   type TodayCheckIn,
   type User,
+  type Wish,
 } from './types'
 
 type ToastState = {
@@ -71,6 +78,17 @@ function App() {
   const [moods, setMoods] = useState<Mood[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
   const [letters, setLetters] = useState<Letter[]>([])
+  const [wishes, setWishes] = useState<Wish[]>([])
+  const [dailyQuestion, setDailyQuestion] = useState<DailyQuestion | null>(null)
+  const [petStatus, setPetStatus] = useState<PetStatus>({
+    pet_coat: 'ginger',
+    pet_accessory: 'none',
+    fish_count: 10,
+    unlocked_coats: ['ginger', 'calico', 'tuxedo'],
+    unlocked_accessories: ['none', 'scarf', 'bow', 'glasses'],
+  })
+  const [wardrobeOpen, setWardrobeOpen] = useState(false)
+  const [heartbeatKey, setHeartbeatKey] = useState(0)
   const [mailboxOpen, setMailboxOpen] = useState(false)
   const [mailboxInitialMode, setMailboxInitialMode] = useState<MailboxInitialMode>('mailbox')
   const [mailboxInitialLetterId, setMailboxInitialLetterId] = useState<number | null>(null)
@@ -126,20 +144,27 @@ function App() {
   }, [])
 
   const loadSpaceData = useCallback(async (token: string) => {
-    const [checkInData, anniversaryData, messageData, moodData, memoryData, letterData] = await Promise.all([
-      apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
-      apiRequest<Anniversary[]>('/anniversaries/me', {}, token).catch(() => []),
-      apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => []),
-      apiRequest<Mood[]>('/moods/today', {}, token).catch(() => []),
-      apiRequest<Memory[]>('/memories/me', {}, token).catch(() => []),
-      apiRequest<Letter[]>('/letters/me', {}, token).catch(() => []),
-    ])
+    const [checkInData, anniversaryData, messageData, moodData, memoryData, letterData, wishData, questionData, petData] =
+      await Promise.all([
+        apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
+        apiRequest<Anniversary[]>('/anniversaries/me', {}, token).catch(() => []),
+        apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => []),
+        apiRequest<Mood[]>('/moods/today', {}, token).catch(() => []),
+        apiRequest<Memory[]>('/memories/me', {}, token).catch(() => []),
+        apiRequest<Letter[]>('/letters/me', {}, token).catch(() => []),
+        apiRequest<Wish[]>('/wishes/me', {}, token).catch(() => []),
+        apiRequest<DailyQuestion>('/daily-question/today', {}, token).catch(() => null),
+        apiRequest<PetStatus>('/pet/status', {}, token).catch(() => null),
+      ])
     if (checkInData) setTodayCheckIn(checkInData)
     setAnniversaries(anniversaryData)
     setMessages(messageData)
     setMoods(moodData)
     setMemories(memoryData)
     setLetters(letterData)
+    setWishes(wishData)
+    if (questionData) setDailyQuestion(questionData)
+    if (petData) setPetStatus(petData)
   }, [])
 
   const loadSpace = useCallback(
@@ -331,6 +356,36 @@ function App() {
             if (updated.sender_id === user.id) {
               triggerPet('另一半刚刚拆开了你寄的信 ✨', 'happy')
             }
+          } else if (payload.type === 'poke') {
+            if (payload.user_id !== user.id) {
+              setHeartbeatKey(Date.now())
+              mailboxSound.heartbeat(readSoundEnabled())
+              triggerPet('TA 刚刚轻轻戳了你一下，想你啦 ♥', 'happy')
+            }
+          } else if (payload.type === 'daily_question') {
+            apiRequest<DailyQuestion>('/daily-question/today', {}, token)
+              .then((data) => {
+                setDailyQuestion(data)
+                if (payload.user_id !== user.id) {
+                  triggerPet(
+                    data.unlocked ? '每日一问双方已解锁，快去翻牌 ✨' : 'TA 回答了今天的每日一问，等你翻牌～',
+                    'happy',
+                  )
+                }
+              })
+              .catch(() => {})
+          } else if (payload.type === 'wish_update') {
+            apiRequest<Wish[]>('/wishes/me', {}, token)
+              .then((data) => setWishes(data))
+              .catch(() => {})
+            apiRequest<PetStatus>('/pet/status', {}, token)
+              .then((data) => setPetStatus(data))
+              .catch(() => {})
+          } else if (payload.type === 'pet_style' && payload.data) {
+            setPetStatus(payload.data as PetStatus)
+            if (payload.user_id !== user.id) {
+              triggerPet('另一半帮小猫换了新装扮，喵～ ✨', 'happy')
+            }
           }
         } catch {
           // 忽略无法解析的帧
@@ -436,6 +491,9 @@ function App() {
     setMoods([])
     setMemories([])
     setLetters([])
+    setWishes([])
+    setDailyQuestion(null)
+    setWardrobeOpen(false)
     setMailboxOpen(false)
     setUnreadMessages(0)
     setActiveTab('today')
@@ -998,6 +1056,132 @@ function App() {
     ? letters.filter((item) => item.sender_id !== user.id && !item.opened_at).length
     : 0
 
+  async function refreshPetStatus(token: string) {
+    apiRequest<PetStatus>('/pet/status', {}, token)
+      .then((data) => setPetStatus(data))
+      .catch(() => {})
+  }
+
+  async function handlePokePartner() {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setHeartbeatKey(Date.now())
+    mailboxSound.heartbeat(readSoundEnabled())
+    triggerPet('已经轻轻戳了 TA 一下，心跳送达 ♥', 'happy')
+    apiRequest<{ message: string }>('/space/poke', { method: 'POST' }, token).catch(() => {})
+  }
+
+  async function handleAnswerDailyQuestion(answer: string) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const data = await apiRequest<DailyQuestion>(
+        '/daily-question/today',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ answer }),
+        },
+        token,
+      )
+      setDailyQuestion(data)
+      triggerPet(
+        data.unlocked ? '双方答案已一起揭晓啦 ✨' : '你的回答已收好，等 TA 写完一起翻牌～',
+        'happy',
+      )
+      showToast(data.unlocked ? '✨ 双方答案已解锁' : '回答已保存，等待 TA 解锁')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '提交失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleCreateWish(title: string) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const created = await apiRequest<Wish>(
+        '/wishes',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title }),
+        },
+        token,
+      )
+      setWishes((current) => [created, ...current])
+      showToast('已加入你们的愿望清单')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '添加愿望失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleToggleWish(wishId: number) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const updated = await apiRequest<Wish>(`/wishes/${wishId}/toggle`, { method: 'POST' }, token)
+      setWishes((current) =>
+        current
+          .map((item) => (item.id === updated.id ? updated : item))
+          .sort((a, b) => Number(a.completed) - Number(b.completed)),
+      )
+      if (updated.completed) {
+        triggerPet('又一起实现了一个小愿望！获得 🐟 +4 ✨', 'happy')
+      }
+      await refreshPetStatus(token)
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '更新愿望失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleDeleteWish(wishId: number) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      await apiRequest<{ message: string }>(`/wishes/${wishId}`, { method: 'DELETE' }, token)
+      setWishes((current) => current.filter((item) => item.id !== wishId))
+      await refreshPetStatus(token)
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '删除愿望失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleUpdatePetStyle(pet_coat: PetCoat, pet_accessory: PetAccessory) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const updated = await apiRequest<PetStatus>(
+        '/pet/style',
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pet_coat, pet_accessory }),
+        },
+        token,
+      )
+      setPetStatus(updated)
+      mailboxSound.catMeow(readSoundEnabled())
+      triggerPet('喵～新装扮真好看 ✨', 'happy')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '换装失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   return (
     <div className="serein-shell" data-atmosphere={activeAtmosphere}>
       {splashVisible && (
@@ -1005,8 +1189,16 @@ function App() {
           key={splashKey}
           atmosphere={activeAtmosphere}
           spaceName={space?.name}
+          coat={petStatus.pet_coat}
+          accessory={petStatus.pet_accessory}
           onDone={() => setSplashVisible(false)}
         />
+      )}
+      {heartbeatKey > 0 && (
+        <div key={heartbeatKey} className="heartbeat-ripple-layer" aria-hidden="true">
+          <span className="heartbeat-ring" />
+          <span className="heartbeat-ring delay" />
+        </div>
       )}
       {toast && <div className={`toast-pill ${toast.isError ? 'is-error' : ''}`}>{toast.text}</div>}
 
@@ -1073,6 +1265,7 @@ function App() {
                 user={user}
                 atmosphere={activeAtmosphere}
                 todayCheckIn={todayCheckIn}
+                dailyQuestion={dailyQuestion}
                 moods={moods}
                 anniversaries={anniversaries}
                 messages={messages}
@@ -1081,6 +1274,8 @@ function App() {
                 isSubmitting={isSubmitting}
                 onCheckIn={handleCheckIn}
                 onSaveMood={handleSaveMood}
+                onAnswerDailyQuestion={handleAnswerDailyQuestion}
+                onPokePartner={handlePokePartner}
                 onJumpTab={handleSelectTab}
                 onOpenMailbox={handleOpenMailbox}
               />
@@ -1092,6 +1287,7 @@ function App() {
                 anniversaries={anniversaries}
                 memories={memories}
                 letters={letters}
+                wishes={wishes}
                 isSubmitting={isSubmitting}
                 onCreateAnniversary={handleCreateAnniversary}
                 onUpdateAnniversary={handleUpdateAnniversary}
@@ -1099,6 +1295,9 @@ function App() {
                 onCreateMemory={handleCreateMemory}
                 onUpdateMemory={handleUpdateMemory}
                 onDeleteMemory={handleDeleteMemory}
+                onCreateWish={handleCreateWish}
+                onToggleWish={handleToggleWish}
+                onDeleteWish={handleDeleteWish}
                 onOpenMailbox={handleOpenMailbox}
                 onNotifyError={(msg) => showToast(msg, true)}
               />
@@ -1122,6 +1321,7 @@ function App() {
                 space={space}
                 atmospherePref={atmospherePref}
                 oauthProviders={oauthProviders}
+                petFishCount={petStatus.fish_count}
                 isSubmitting={isSubmitting}
                 onChangeAtmosphere={handleChangeAtmosphere}
                 onUpdateNickname={handleUpdateNickname}
@@ -1131,6 +1331,7 @@ function App() {
                 onBindOAuth={handleOAuthBind}
                 onUnbindOAuth={handleOAuthUnbind}
                 onCopyInvite={handleCopyInvite}
+                onOpenWardrobe={() => setWardrobeOpen(true)}
                 onReplaySplash={() => {
                   setSplashKey((k) => k + 1)
                   setSplashVisible(true)
@@ -1146,6 +1347,16 @@ function App() {
             signalId={petSignal.id}
             signalText={petSignal.text}
             signalExpression={petSignal.expression}
+            coat={petStatus.pet_coat}
+            accessory={petStatus.pet_accessory}
+          />
+
+          <PetWardrobeModal
+            open={wardrobeOpen}
+            petStatus={petStatus}
+            isSubmitting={isSubmitting}
+            onClose={() => setWardrobeOpen(false)}
+            onUpdateStyle={handleUpdatePetStyle}
           />
 
           <MailboxStudio

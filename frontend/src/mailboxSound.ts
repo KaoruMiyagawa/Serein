@@ -168,6 +168,16 @@ export const mailboxSound = {
     playTone(ctx, 270, 210, 0.12, 0.05, 'triangle', 0.11)
   },
 
+  /** 一键轻拍 / 心跳传意：温柔双拍心跳声 */
+  heartbeat(enabled: boolean) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx) return
+    playTone(ctx, 138, 62, 0.14, 0.16, 'sine', 0)
+    playTone(ctx, 118, 54, 0.16, 0.12, 'sine', 0.17)
+    playTone(ctx, 698.5, 880, 0.24, 0.032, 'triangle', 0.08)
+  },
+
   /** 吉祥物小猫轻盈跳步：软乎乎肉垫落地的啵声 */
   catHop(enabled: boolean, pitchBoost = 1) {
     if (!enabled) return

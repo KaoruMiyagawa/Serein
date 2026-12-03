@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { formatChineseDate, getDaysFromAnniversary, getTodayIsoDate } from '../api'
-import type { Anniversary, Letter, Memory, User } from '../types'
+import type { Anniversary, Letter, Memory, User, Wish } from '../types'
 import { AuthImage } from './AuthImage'
+import { WishListSheet } from './WishListSheet'
 
 type RecordsTabProps = {
   user: User
   anniversaries: Anniversary[]
   memories: Memory[]
   letters: Letter[]
+  wishes: Wish[]
   isSubmitting: boolean
   onCreateAnniversary: (title: string, date: string) => Promise<void>
   onUpdateAnniversary: (id: number, title: string, date: string) => Promise<void>
@@ -20,6 +22,9 @@ type RecordsTabProps = {
   }) => Promise<void>
   onUpdateMemory: (id: number, payload: { title: string; content: string; date: string }) => Promise<void>
   onDeleteMemory: (id: number) => Promise<void>
+  onCreateWish: (title: string) => Promise<void>
+  onToggleWish: (wishId: number) => Promise<void>
+  onDeleteWish: (wishId: number) => Promise<void>
   onOpenMailbox: (mode: 'mailbox' | 'compose' | 'open-letter', letterId?: number) => void
   onNotifyError: (message: string) => void
 }
@@ -29,6 +34,7 @@ export function RecordsTab({
   anniversaries,
   memories,
   letters,
+  wishes,
   isSubmitting,
   onCreateAnniversary,
   onUpdateAnniversary,
@@ -36,10 +42,14 @@ export function RecordsTab({
   onCreateMemory,
   onUpdateMemory,
   onDeleteMemory,
+  onCreateWish,
+  onToggleWish,
+  onDeleteWish,
   onOpenMailbox,
   onNotifyError,
 }: RecordsTabProps) {
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [wishSheetOpen, setWishSheetOpen] = useState(false)
   const [sheetMode, setSheetMode] = useState<'memory' | 'anniversary'>('memory')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [title, setTitle] = useState('')
@@ -63,6 +73,7 @@ export function RecordsTab({
   const isEditing = editingId !== null
   const unreadLetters = letters.filter((item) => item.sender_id !== user.id && !item.opened_at)
   const latestUnreadLetter = unreadLetters[0] ?? null
+  const completedWishes = wishes.filter((w) => w.completed).length
 
   const availableMonths = Array.from(
     new Set(memories.map((item) => item.memory_date.slice(0, 7)).filter(Boolean)),
@@ -79,10 +90,10 @@ export function RecordsTab({
     return `${year}年${Number(month)}月`
   }
 
-  function openCreateSheet(mode: 'memory' | 'anniversary' = 'memory') {
+  function openCreateSheet(mode: 'memory' | 'anniversary' = 'memory', prefillTitle = '') {
     setEditingId(null)
     setSheetMode(mode)
-    setTitle('')
+    setTitle(prefillTitle)
     setContent('')
     setDate(getTodayIsoDate())
     setFile(null)
@@ -178,46 +189,44 @@ export function RecordsTab({
           </p>
         </section>
 
-        {/* 时光信箱入口卡 */}
-        <section className={`s-card mailbox-entry-card ${latestUnreadLetter ? 'has-unread' : ''}`}>
-          <div className="mailbox-entry-main" onClick={() => onOpenMailbox(latestUnreadLetter ? 'open-letter' : 'mailbox', latestUnreadLetter?.id)}>
-            <div className={`entry-env-icon ${latestUnreadLetter ? 'is-ringing' : ''}`} aria-hidden="true">
-              <div className="entry-env-flap" />
-              <span className={`entry-env-seal seal-${latestUnreadLetter?.seal_color ?? 'crimson'}`}>♥</span>
+        {/* 极简双列入口：时光信箱 + 共同愿望清单（不拉长页面，保持清爽构图） */}
+        <div className="records-bento-row">
+          <button
+            type="button"
+            className={`s-card bento-tile ${latestUnreadLetter ? 'has-unread' : ''}`}
+            onClick={() => onOpenMailbox(latestUnreadLetter ? 'open-letter' : 'mailbox', latestUnreadLetter?.id)}
+          >
+            <div className="bento-tile-top">
+              <span className="bento-emoji" aria-hidden="true">✉️</span>
+              {unreadLetters.length > 0 ? (
+                <span className="mailbox-entry-badge">{unreadLetters.length} 未拆</span>
+              ) : (
+                <span className="bento-count">{letters.length} 封</span>
+              )}
             </div>
-            <div className="mailbox-entry-copy">
-              <div className="mailbox-entry-title-row">
-                <span className="mailbox-entry-title serif-display">时光信箱</span>
-                {unreadLetters.length > 0 ? (
-                  <span className="mailbox-entry-badge">{unreadLetters.length} 封未拆</span>
-                ) : (
-                  <span className="mailbox-entry-count">共 {letters.length} 封</span>
-                )}
-              </div>
-              <p className="mailbox-entry-desc">
-                {latestUnreadLetter
-                  ? `收到新信「${latestUnreadLetter.title}」，轻触拆开火漆印章`
-                  : '把温柔装进信封，盖上火漆印章投给 TA'}
-              </p>
+            <div className="bento-title serif-display">时光信箱</div>
+            <div className="bento-sub">
+              {latestUnreadLetter ? `新信「${latestUnreadLetter.title}」` : '写信封缄 · 投递邮箱 ›'}
             </div>
-          </div>
-          <div className="mailbox-entry-actions">
-            <button
-              className="entry-action-pill"
-              type="button"
-              onClick={() => onOpenMailbox('mailbox')}
-            >
-              打开信箱
-            </button>
-            <button
-              className="entry-action-pill accent"
-              type="button"
-              onClick={() => onOpenMailbox('compose')}
-            >
-              ✎ 写一封信
-            </button>
-          </div>
-        </section>
+          </button>
+
+          <button
+            type="button"
+            className="s-card bento-tile"
+            onClick={() => setWishSheetOpen(true)}
+          >
+            <div className="bento-tile-top">
+              <span className="bento-emoji" aria-hidden="true">📝</span>
+              <span className="bento-count">
+                {completedWishes}/{wishes.length}
+              </span>
+            </div>
+            <div className="bento-title serif-display">愿望清单</div>
+            <div className="bento-sub">
+              {wishes.length > 0 ? '情侣 100 件小事 ›' : '添一件想一起做的事 ›'}
+            </div>
+          </button>
+        </div>
 
         {/* 重要日子列表 */}
       <section className="s-card anniv-list-card">
@@ -513,6 +522,18 @@ export function RecordsTab({
           </div>
         </div>
       )}
+
+      {/* 共同愿望清单抽屉 */}
+      <WishListSheet
+        open={wishSheetOpen}
+        wishes={wishes}
+        isSubmitting={isSubmitting}
+        onClose={() => setWishSheetOpen(false)}
+        onCreateWish={onCreateWish}
+        onToggleWish={onToggleWish}
+        onDeleteWish={onDeleteWish}
+        onConvertToMemory={(wishTitle) => openCreateSheet('memory', wishTitle)}
+      />
 
       {/* 图片大图预览 */}
       {lightboxUrl && (

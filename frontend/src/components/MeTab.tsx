@@ -25,6 +25,7 @@ type MeTabProps = {
   space: CoupleSpace
   atmospherePref: AtmospherePreference
   oauthProviders: OAuthProviderStatus[]
+  petFishCount: number
   isSubmitting: boolean
   onChangeAtmosphere: (pref: AtmospherePreference) => void
   onUpdateNickname: (nickname: string) => Promise<void>
@@ -34,6 +35,7 @@ type MeTabProps = {
   onBindOAuth: (provider: OAuthProvider) => Promise<void>
   onUnbindOAuth: (provider: OAuthProvider) => Promise<void>
   onCopyInvite: (code: string) => void
+  onOpenWardrobe: () => void
   onReplaySplash: () => void
   onLogout: () => void
 }
@@ -43,6 +45,7 @@ export function MeTab({
   space,
   atmospherePref,
   oauthProviders,
+  petFishCount,
   isSubmitting,
   onChangeAtmosphere,
   onUpdateNickname,
@@ -52,6 +55,7 @@ export function MeTab({
   onBindOAuth,
   onUnbindOAuth,
   onCopyInvite,
+  onOpenWardrobe,
   onReplaySplash,
   onLogout,
 }: MeTabProps) {
@@ -197,6 +201,11 @@ export function MeTab({
             </button>
           </form>
         )}
+
+        <button className="settings-row" type="button" onClick={onOpenWardrobe}>
+          <span>🐱 像素小猫衣橱</span>
+          <small>🐟 {petFishCount} 条小鱼干 ›</small>
+        </button>
 
         <button className="settings-row" type="button" onClick={onReplaySplash}>
           <span>🐱 重播小猫开屏动画</span>

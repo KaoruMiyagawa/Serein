@@ -23,6 +23,9 @@ class UserResponse(BaseModel):
     id: int
     login: str
     nickname: str | None
+    avatar_url: str | None = None
+    has_password: bool = True
+    bound_providers: list[str] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 
@@ -32,7 +35,7 @@ class ProfileUpdate(BaseModel):
 
 
 class PasswordChange(BaseModel):
-    old_password: str = Field(min_length=8, max_length=128)
+    old_password: str | None = Field(default=None, max_length=128)
     new_password: str = Field(min_length=8, max_length=128)
 
 
@@ -40,6 +43,26 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str
     user: UserResponse
+
+
+class OAuthProviderStatus(BaseModel):
+    provider: str
+    label: str
+    enabled: bool
+    mode: str  # "live" | "mock" | "unconfigured"
+
+
+class OAuthExchangeInput(BaseModel):
+    ticket: str = Field(min_length=10, max_length=2048)
+
+
+class OAuthExchangeResponse(TokenResponse):
+    action: str  # "login" | "bind"
+    provider: str
+
+
+class OAuthBindUrlResponse(BaseModel):
+    authorize_url: str
 
 
 class SpaceCreate(BaseModel):
@@ -59,8 +82,60 @@ class SpaceResponse(BaseModel):
     name: str | None
     invite_code: str
     member_count: int = 1
+    pet_coat: str = "ginger"
+    pet_accessory: str = "none"
 
     model_config = {"from_attributes": True}
+
+
+class PetStyleUpdate(BaseModel):
+    pet_coat: str = Field(default="ginger", max_length=24)
+    pet_accessory: str = Field(default="none", max_length=24)
+
+
+class PetStatusResponse(BaseModel):
+    pet_coat: str
+    pet_accessory: str
+    fish_count: int
+    unlocked_coats: list[str]
+    unlocked_accessories: list[str]
+
+
+class WishCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+class WishResponse(BaseModel):
+    id: int
+    creator_id: int
+    title: str
+    completed: bool
+    completed_at: datetime | None
+    created_at: datetime
+
+    @field_serializer("completed_at")
+    def serialize_completed_at(self, value: datetime | None) -> str | None:
+        return serialize_utc_datetime(value) if value else None
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)
+
+    model_config = {"from_attributes": True}
+
+
+class DailyQuestionAnswerInput(BaseModel):
+    answer: str = Field(min_length=1, max_length=400)
+
+
+class DailyQuestionResponse(BaseModel):
+    question_date: str
+    question_number: int
+    question_text: str
+    my_answer: str | None = None
+    partner_answered: bool = False
+    partner_answer: str | None = None
+    unlocked: bool = False
 
 
 class DailyCheckInInput(BaseModel):

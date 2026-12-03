@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, ForeignKey, String
+from sqlalchemy import Date, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -16,10 +16,42 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)  # 用户编号
-    login: Mapped[str] = mapped_column(String(160), unique=True, index=True)  # 手机号或邮箱
-    password_hash: Mapped[str] = mapped_column(String(255))  # 加密后的密码
+    login: Mapped[str] = mapped_column(String(160), unique=True, index=True)  # 手机号、邮箱或第三方占位账号
+    password_hash: Mapped[str] = mapped_column(String(255), default="")  # 加密后的密码；纯第三方登录用户可为空串
     nickname: Mapped[str | None] = mapped_column(String(80), nullable=True)  # 昵称，可为空
+    avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # 头像地址，可为空
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)  # 注册时间
+
+    oauth_accounts: Mapped[list["OAuthAccount"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.password_hash)
+
+    @property
+    def bound_providers(self) -> list[str]:
+        return sorted({account.provider for account in self.oauth_accounts})
+
+
+class OAuthAccount(Base):
+    # 记录用户绑定的第三方身份（微信 / QQ），支持一个账号同时绑定多个平台。
+    __tablename__ = "oauth_accounts"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_user_id", name="uq_oauth_provider_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(20), index=True)  # "wechat" | "qq"
+    provider_user_id: Mapped[str] = mapped_column(String(128))  # unionid 或 openid
+    provider_nickname: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    provider_avatar: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+    user: Mapped[User] = relationship(back_populates="oauth_accounts")
 
 
 class CoupleSpace(Base):
@@ -29,6 +61,8 @@ class CoupleSpace(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     invite_code: Mapped[str] = mapped_column(String(6), unique=True, index=True)
+    pet_coat: Mapped[str] = mapped_column(String(24), default="ginger")
+    pet_accessory: Mapped[str] = mapped_column(String(24), default="none")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     # 一个空间可以有多个成员；第一版业务规则限制为两人。
@@ -128,4 +162,29 @@ class Letter(Base):
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     unlock_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class Wish(Base):
+    # 共同愿望清单（情侣 100 件小事）。
+    __tablename__ = "wishes"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
+    creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    completed: Mapped[bool] = mapped_column(default=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class DailyQuestionAnswer(Base):
+    # 每日一问：双方各自回答后同时解锁对方的答案。
+    __tablename__ = "daily_question_answers"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    question_date: Mapped[date] = mapped_column(Date, index=True)
+    answer: Mapped[str] = mapped_column(String(400))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

@@ -70,6 +70,35 @@ export type Memory = {
 export type SealColor = 'crimson' | 'rose' | 'sage' | 'amber' | 'midnight'
 export type PaperTheme = 'cream' | 'blush' | 'mist' | 'night'
 export type StampType = 'moon' | 'breeze' | 'rose' | 'cat' | 'sakura'
+export type PetCoat = 'ginger' | 'calico' | 'tuxedo' | 'silver'
+export type PetAccessory = 'none' | 'scarf' | 'bow' | 'glasses' | 'crown'
+
+export type PetStatus = {
+  pet_coat: PetCoat
+  pet_accessory: PetAccessory
+  fish_count: number
+  unlocked_coats: PetCoat[]
+  unlocked_accessories: PetAccessory[]
+}
+
+export type Wish = {
+  id: number
+  creator_id: number
+  title: string
+  completed: boolean
+  completed_at: string | null
+  created_at: string
+}
+
+export type DailyQuestion = {
+  question_date: string
+  question_number: number
+  question_text: string
+  my_answer: string | null
+  partner_answered: boolean
+  partner_answer: string | null
+  unlocked: boolean
+}
 
 export type Letter = {
   id: number

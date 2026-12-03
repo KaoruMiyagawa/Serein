@@ -351,6 +351,109 @@
   opacity: 0.78;
 }
 
+.auth-divider {
+  margin: 20px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--s-muted);
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--s-border);
+}
+
+.oauth-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.oauth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--s-border);
+  background: var(--s-surface-solid);
+  color: var(--s-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.oauth-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.oauth-btn.wechat svg {
+  color: #07c160;
+}
+
+.oauth-btn.qq svg {
+  color: #12b7f5;
+}
+
+.oauth-btn:hover {
+  border-color: var(--s-accent);
+}
+
+.oauth-btn:active {
+  transform: scale(0.985);
+}
+
+.oauth-btn.is-unconfigured {
+  opacity: 0.72;
+}
+
+.oauth-tag {
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+
+.oauth-bind-list {
+  display: grid;
+  gap: 10px;
+}
+
+.oauth-bind-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--s-soft);
+}
+
+.oauth-bind-item strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--s-text);
+}
+
+.oauth-bind-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--s-muted);
+  margin-top: 2px;
+}
+
 .inline-feedback {
   margin: 14px 0 0;
   text-align: center;
@@ -1143,6 +1246,370 @@
   box-shadow: 0 10px 22px -12px rgba(176, 95, 79, 0.65);
 }
 
+/* ===== 1. 一键心跳轻拍 ===== */
+.capsule-poke-btn {
+  border: 0;
+  background: transparent;
+  color: var(--s-accent);
+  font-size: 16px;
+  line-height: 1;
+  padding: 6px;
+  border-radius: 50%;
+  cursor: pointer;
+  animation: pulse-heart 2.4s ease-in-out infinite;
+  transition: transform 0.16s ease, background-color 0.2s ease;
+}
+
+.capsule-poke-btn:hover {
+  background: var(--s-accent-soft);
+}
+
+.capsule-poke-btn.is-poking {
+  transform: scale(1.42);
+}
+
+.heartbeat-ripple-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+
+.heartbeat-ring {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 2px solid rgba(214, 118, 96, 0.72);
+  background: radial-gradient(circle, rgba(226, 132, 110, 0.24), transparent 68%);
+  animation: hb-ripple-out 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.heartbeat-ring.delay {
+  animation-delay: 0.18s;
+}
+
+@keyframes hb-ripple-out {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.2);
+  }
+}
+
+/* ===== 2. 每日一问极简折叠卡 ===== */
+.daily-q-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.daily-q-header {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 15px 18px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.daily-q-head-left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.daily-q-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--s-accent);
+  letter-spacing: 0.04em;
+}
+
+.daily-q-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--s-soft);
+  color: var(--s-muted);
+}
+
+.daily-q-pill.unlocked {
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+
+.daily-q-pill.waiting {
+  background: rgba(122, 148, 129, 0.16);
+  color: var(--s-sage);
+}
+
+.daily-q-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--s-text);
+}
+
+.daily-q-body {
+  padding: 0 18px 16px;
+  animation: fade-slide-up 0.22s ease;
+}
+
+.daily-q-form {
+  display: flex;
+  gap: 8px;
+}
+
+.daily-q-reveal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.daily-q-ans-box {
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--s-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.daily-q-ans-box.partner {
+  background: var(--s-accent-soft);
+}
+
+.daily-q-ans-box small {
+  font-size: 11px;
+  color: var(--s-muted);
+}
+
+.daily-q-ans-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--s-text);
+  white-space: pre-wrap;
+}
+
+/* ===== 3. 记录页极简双列 Bento（时光信箱 + 愿望清单） ===== */
+.records-bento-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.bento-tile {
+  padding: 15px 15px 14px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.18s ease, border-color 0.2s ease;
+}
+
+.bento-tile:active {
+  transform: scale(0.97);
+}
+
+.bento-tile.has-unread {
+  border-color: rgba(214, 118, 96, 0.55);
+}
+
+.bento-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.bento-emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.bento-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--s-muted);
+}
+
+.bento-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--s-text);
+}
+
+.bento-sub {
+  font-size: 12px;
+  color: var(--s-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 愿望清单抽屉 */
+.wish-sheet-panel {
+  max-height: 78dvh;
+}
+
+.wish-empty-wrap {
+  padding: 14px 4px 8px;
+  text-align: center;
+}
+
+.wish-empty-tip {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--s-muted);
+}
+
+.wish-list-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 46dvh;
+  padding-right: 2px;
+}
+
+.wish-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--s-soft);
+}
+
+.wish-row.is-done .wish-title {
+  text-decoration: line-through;
+  opacity: 0.62;
+}
+
+.wish-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.8px solid var(--s-accent);
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.wish-check.checked {
+  background: var(--s-accent);
+}
+
+.wish-title {
+  flex: 1;
+  font-size: 13.5px;
+  color: var(--s-text);
+  word-break: break-word;
+}
+
+.wish-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wish-memory-btn {
+  border: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ===== 4. 像素小猫衣橱弹窗 ===== */
+.wardrobe-preview-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: 20px;
+  background: var(--s-soft);
+}
+
+.wardrobe-cat-svg {
+  width: 92px;
+  height: 92px;
+  shape-rendering: crispEdges;
+}
+
+.wardrobe-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--s-muted);
+}
+
+.wardrobe-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wardrobe-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--s-muted);
+}
+
+.wardrobe-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wardrobe-chip {
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--s-border);
+  background: var(--s-soft);
+  color: var(--s-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+}
+
+.wardrobe-chip.active {
+  background: var(--s-accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.wardrobe-chip.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .fab-add {
   position: fixed;
   z-index: 25;
@@ -1406,6 +1873,7 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
+  overflow: hidden;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -1413,6 +1881,12 @@
   color: var(--s-accent);
   font-size: 22px;
   font-weight: 600;
+}
+
+.me-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .me-profile-card h2 {

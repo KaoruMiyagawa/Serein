@@ -17,7 +17,21 @@ from sqlalchemy.orm import Session
 from auth import create_access_token, get_current_user, get_user_from_token
 from database import Base, SessionLocal, engine, get_db
 import models  # noqa: F401
-from models import Anniversary, CoupleSpace, DailyCheckIn, Letter, Memory, Message, Mood, SpaceMember, User, utc_now
+from models import (
+    Anniversary,
+    CoupleSpace,
+    DailyCheckIn,
+    DailyQuestionAnswer,
+    Letter,
+    Memory,
+    Message,
+    Mood,
+    SpaceMember,
+    User,
+    Wish,
+    utc_now,
+)
+from oauth import router as oauth_router
 from schemas import (
     AnniversaryCreate,
     AnniversaryResponse,
@@ -25,6 +39,8 @@ from schemas import (
     AuthInput,
     DailyCheckInInput,
     DailyCheckInResponse,
+    DailyQuestionAnswerInput,
+    DailyQuestionResponse,
     LetterCreate,
     LetterResponse,
     MemoryCreate,
@@ -35,6 +51,8 @@ from schemas import (
     MoodCreate,
     MoodResponse,
     PasswordChange,
+    PetStatusResponse,
+    PetStyleUpdate,
     ProfileUpdate,
     SpaceCreate,
     SpaceJoin,
@@ -42,6 +60,8 @@ from schemas import (
     SpaceUpdate,
     TokenResponse,
     UserResponse,
+    WishCreate,
+    WishResponse,
 )
 from security import hash_password, verify_password
 
@@ -102,6 +122,19 @@ if "image_url" not in letter_columns:
 if "unlock_at" not in letter_columns:
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE letters ADD COLUMN unlock_at DATE NULL"))
+space_columns = {column["name"] for column in inspector.get_columns("couple_spaces")}
+if "pet_coat" not in space_columns:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE couple_spaces ADD COLUMN pet_coat VARCHAR(24) NOT NULL DEFAULT 'ginger'"))
+if "pet_accessory" not in space_columns:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE couple_spaces ADD COLUMN pet_accessory VARCHAR(24) NOT NULL DEFAULT 'none'"))
+user_columns = {column["name"] for column in inspector.get_columns("users")}
+if "avatar_url" not in user_columns:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE users ADD COLUMN avatar_url VARCHAR(500) NULL"))
+
+app.include_router(oauth_router)
 
 
 class SpaceConnectionManager:
@@ -218,7 +251,7 @@ def register(payload: AuthInput, db: Session = Depends(get_db)):
 def login(payload: AuthInput, db: Session = Depends(get_db)):
     # 先查询账号，再验证密码。
     user = db.scalar(select(User).where(User.login == payload.login))
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or not user.password_hash or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="账号或密码不正确")
     return {
         "access_token": create_access_token(user.id),
@@ -243,11 +276,12 @@ def update_profile(payload: ProfileUpdate, user: User = Depends(get_current_user
 
 @app.patch("/auth/password")
 def change_password(payload: PasswordChange, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if not verify_password(payload.old_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="旧密码不正确")
+    if user.has_password:
+        if not payload.old_password or not verify_password(payload.old_password, user.password_hash):
+            raise HTTPException(status_code=400, detail="旧密码不正确")
     user.password_hash = hash_password(payload.new_password)
     db.commit()
-    return {"message": "密码已修改"}
+    return {"message": "密码已设置" if not payload.old_password else "密码已修改"}
 
 
 def create_invite_code(db: Session) -> str:
@@ -947,6 +981,278 @@ def delete_letter(
             file_path.unlink(missing_ok=True)
 
     return {"message": "信件已删除"}
+
+
+# ===== 1. 一键轻拍 / 心跳传意 =====
+@app.post("/space/poke")
+async def poke_partner(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """给另一半发送一次轻拍心跳提醒（实时 WebSocket 推送）。"""
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    await ws_manager.broadcast(space.id, {"type": "poke", "user_id": user.id})
+    return {"message": "已轻轻戳了 TA 一下"}
+
+
+# ===== 2. 每日一问（双方回答后同时解锁） =====
+DAILY_QUESTIONS = [
+    "最近哪一件很小很小的事，让你突然觉得被对方温柔地爱到了？",
+    "如果明天可以瞬间移动去世界任何一个角落约会，你想带 TA 去哪？",
+    "对方身上哪一个不经意的小习惯，其实你偷偷觉得很可爱？",
+    "想到 TA 的时候，你脑海里最先浮现的一首歌或一个画面是什么？",
+    "今年剩下的日子里，你最想和对方一起完成的一件小事是什么？",
+    "如果用一种天气来形容你们现在的相处状态，你会选哪种？",
+    "最近有没有哪句话想对 TA 说，但平时不太好意思当面开口？",
+    "回忆里你们一起吃过最开心的一顿饭，是在哪里、吃了什么？",
+    "你觉得对方在什么瞬间最像一只小猫（或者小狗）？",
+    "如果给你们的这段故事起一个电影名字，你会叫它什么？",
+    "累了一天回到家，对方做什么最能一秒把你治愈？",
+    "十年后的某个周末下午，你想象中你们正在一起做什么？",
+    "对方做过哪件让你至今想起来还会嘴角上扬的小事？",
+    "如果今天有一张「无条件满足券」，你最想向 TA 兑换什么？",
+    "你最喜欢在一天里的哪个时刻，和对方待在一起？",
+    "有没有一个地方，你每次路过都会下意识想「下次带 TA 来」？",
+    "如果可以重温你们认识以来的某一天，你想回到哪一天？",
+    "你觉得你们两个人之间，最默契的一个瞬间是什么？",
+    "想给此刻正在看这句话的 TA，留下一句怎样的晚安或早安？",
+    "如果给未来的自己和 TA 寄一个时间胶囊，你想在里面放哪件小物？",
+]
+
+
+def build_daily_question_response(db: Session, space_id: int, user_id: int) -> DailyQuestionResponse:
+    today = date.today()
+    ordinal = today.toordinal()
+    idx = ordinal % len(DAILY_QUESTIONS)
+    rows = db.scalars(
+        select(DailyQuestionAnswer).where(
+            and_(
+                DailyQuestionAnswer.space_id == space_id,
+                DailyQuestionAnswer.question_date == today,
+            )
+        )
+    ).all()
+    my_row = next((r for r in rows if r.user_id == user_id), None)
+    partner_row = next((r for r in rows if r.user_id != user_id), None)
+    unlocked = bool(my_row and partner_row)
+    return DailyQuestionResponse(
+        question_date=today.isoformat(),
+        question_number=(ordinal % 365) + 1,
+        question_text=DAILY_QUESTIONS[idx],
+        my_answer=my_row.answer if my_row else None,
+        partner_answered=partner_row is not None,
+        partner_answer=partner_row.answer if unlocked and partner_row else None,
+        unlocked=unlocked,
+    )
+
+
+@app.get("/daily-question/today", response_model=DailyQuestionResponse)
+def get_today_question(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    return build_daily_question_response(db, space.id, user.id)
+
+
+@app.post("/daily-question/today", response_model=DailyQuestionResponse)
+async def answer_today_question(
+    payload: DailyQuestionAnswerInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    clean = payload.answer.strip()
+    if not clean:
+        raise HTTPException(status_code=400, detail="回答不能为空")
+
+    today = date.today()
+    existing = db.scalar(
+        select(DailyQuestionAnswer).where(
+            and_(
+                DailyQuestionAnswer.space_id == space.id,
+                DailyQuestionAnswer.user_id == user.id,
+                DailyQuestionAnswer.question_date == today,
+            )
+        )
+    )
+    if existing:
+        existing.answer = clean
+    else:
+        db.add(
+            DailyQuestionAnswer(
+                space_id=space.id,
+                user_id=user.id,
+                question_date=today,
+                answer=clean,
+            )
+        )
+    db.commit()
+    await ws_manager.broadcast(space.id, {"type": "daily_question", "user_id": user.id})
+    return build_daily_question_response(db, space.id, user.id)
+
+
+# ===== 3. 共同愿望清单（情侣 100 件小事） =====
+@app.get("/wishes/me", response_model=list[WishResponse])
+def list_my_wishes(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    wishes = db.scalars(
+        select(Wish)
+        .where(Wish.space_id == space.id)
+        .order_by(Wish.completed.asc(), Wish.created_at.desc(), Wish.id.desc())
+    ).all()
+    return list(wishes)
+
+
+@app.post("/wishes", response_model=WishResponse, status_code=status.HTTP_201_CREATED)
+async def create_wish(
+    payload: WishCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    clean = payload.title.strip()
+    if not clean:
+        raise HTTPException(status_code=400, detail="愿望内容不能为空")
+    wish = Wish(space_id=space.id, creator_id=user.id, title=clean)
+    db.add(wish)
+    db.commit()
+    db.refresh(wish)
+    await ws_manager.broadcast(space.id, {"type": "wish_update", "user_id": user.id})
+    return wish
+
+
+@app.post("/wishes/{wish_id}/toggle", response_model=WishResponse)
+async def toggle_wish(
+    wish_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    wish = db.scalar(select(Wish).where(and_(Wish.id == wish_id, Wish.space_id == space.id)))
+    if not wish:
+        raise HTTPException(status_code=404, detail="愿望不存在")
+    wish.completed = not wish.completed
+    wish.completed_at = utc_now() if wish.completed else None
+    db.commit()
+    db.refresh(wish)
+    await ws_manager.broadcast(space.id, {"type": "wish_update", "user_id": user.id})
+    return wish
+
+
+@app.delete("/wishes/{wish_id}")
+async def delete_wish(
+    wish_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    wish = db.scalar(select(Wish).where(and_(Wish.id == wish_id, Wish.space_id == space.id)))
+    if not wish:
+        raise HTTPException(status_code=404, detail="愿望不存在")
+    db.delete(wish)
+    db.commit()
+    await ws_manager.broadcast(space.id, {"type": "wish_update", "user_id": user.id})
+    return {"message": "愿望已删除"}
+
+
+# ===== 4. 像素小猫小鱼干 & 换装衣橱 =====
+PET_COAT_COSTS = {
+    "ginger": 0,
+    "calico": 5,
+    "tuxedo": 8,
+    "silver": 12,
+}
+PET_ACCESSORY_COSTS = {
+    "none": 0,
+    "scarf": 4,
+    "bow": 6,
+    "glasses": 10,
+    "crown": 15,
+}
+
+
+def compute_pet_status(db: Session, space: CoupleSpace) -> PetStatusResponse:
+    checkins = len(db.scalars(select(DailyCheckIn.id).where(DailyCheckIn.space_id == space.id)).all())
+    memories = len(db.scalars(select(Memory.id).where(Memory.space_id == space.id)).all())
+    letters = len(db.scalars(select(Letter.id).where(Letter.space_id == space.id)).all())
+    done_wishes = len(
+        db.scalars(select(Wish.id).where(and_(Wish.space_id == space.id, Wish.completed.is_(True)))).all()
+    )
+    # 初始赠送 10 条小鱼干，方便刚进小屋就能直接给小猫试穿装扮
+    fish_count = 10 + checkins * 2 + memories * 3 + letters * 3 + done_wishes * 4
+    unlocked_coats = [k for k, cost in PET_COAT_COSTS.items() if fish_count >= cost]
+    unlocked_accessories = [k for k, cost in PET_ACCESSORY_COSTS.items() if fish_count >= cost]
+    return PetStatusResponse(
+        pet_coat=space.pet_coat or "ginger",
+        pet_accessory=space.pet_accessory or "none",
+        fish_count=fish_count,
+        unlocked_coats=unlocked_coats,
+        unlocked_accessories=unlocked_accessories,
+    )
+
+
+@app.get("/pet/status", response_model=PetStatusResponse)
+def get_pet_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    return compute_pet_status(db, space)
+
+
+@app.patch("/pet/style", response_model=PetStatusResponse)
+async def update_pet_style(
+    payload: PetStyleUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    current = compute_pet_status(db, space)
+    if payload.pet_coat not in PET_COAT_COSTS:
+        raise HTTPException(status_code=400, detail="未知的小猫花色")
+    if payload.pet_accessory not in PET_ACCESSORY_COSTS:
+        raise HTTPException(status_code=400, detail="未知的小猫配饰")
+    if payload.pet_coat not in current.unlocked_coats:
+        raise HTTPException(status_code=403, detail="小鱼干还不够解锁这款花色哦")
+    if payload.pet_accessory not in current.unlocked_accessories:
+        raise HTTPException(status_code=403, detail="小鱼干还不够解锁这款配饰哦")
+
+    space.pet_coat = payload.pet_coat
+    space.pet_accessory = payload.pet_accessory
+    db.commit()
+    db.refresh(space)
+    updated = compute_pet_status(db, space)
+    await ws_manager.broadcast(
+        space.id,
+        {
+            "type": "pet_style",
+            "user_id": user.id,
+            "data": updated.model_dump(mode="json"),
+        },
+    )
+    return updated
 
 
 @app.get("/hello")

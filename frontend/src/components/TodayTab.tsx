@@ -5,6 +5,7 @@ import {
   getMoodEmoji,
   getMoodLabel,
   type Anniversary,
+  type DailyQuestion,
   type Letter,
   type Mood,
   type SpaceMessage,
@@ -27,6 +28,7 @@ type TodayTabProps = {
   user: User
   atmosphere: TimeAtmosphere
   todayCheckIn: TodayCheckIn | null
+  dailyQuestion: DailyQuestion | null
   moods: Mood[]
   anniversaries: Anniversary[]
   messages: SpaceMessage[]
@@ -35,6 +37,8 @@ type TodayTabProps = {
   isSubmitting: boolean
   onCheckIn: (note: string) => Promise<void>
   onSaveMood: (moodType: string, note: string) => Promise<void>
+  onAnswerDailyQuestion: (answer: string) => Promise<void>
+  onPokePartner: () => Promise<void>
   onJumpTab: (tab: TabKey) => void
   onOpenMailbox: (mode: 'mailbox' | 'compose' | 'open-letter', letterId?: number) => void
 }
@@ -43,6 +47,7 @@ export function TodayTab({
   user,
   atmosphere,
   todayCheckIn,
+  dailyQuestion,
   moods,
   anniversaries,
   messages,
@@ -51,12 +56,17 @@ export function TodayTab({
   isSubmitting,
   onCheckIn,
   onSaveMood,
+  onAnswerDailyQuestion,
+  onPokePartner,
   onJumpTab,
   onOpenMailbox,
 }: TodayTabProps) {
   const [checkInNote, setCheckInNote] = useState('')
   const [noteInput, setNoteInput] = useState('')
   const [showSparkles, setShowSparkles] = useState(false)
+  const [questionExpanded, setQuestionExpanded] = useState(false)
+  const [questionInput, setQuestionInput] = useState('')
+  const [poking, setPoking] = useState(false)
 
   const displayName = user.nickname || user.login
   const avatarChar = displayName.slice(0, 1)
@@ -99,9 +109,23 @@ export function TodayTab({
     setNoteInput('')
   }
 
+  async function handlePokeClick() {
+    if (poking) return
+    setPoking(true)
+    await onPokePartner()
+    window.setTimeout(() => setPoking(false), 700)
+  }
+
+  async function handleQuestionSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!questionInput.trim() || isSubmitting) return
+    await onAnswerDailyQuestion(questionInput.trim())
+    setQuestionInput('')
+  }
+
   return (
     <div className="tab-stack">
-      {/* 双人连接胶囊 */}
+      {/* 双人连接胶囊（轻点中间爱心或 TA 的头像可发送心跳轻拍） */}
       <div className="couple-capsule">
         <div className="capsule-person">
           <div className="capsule-avatar">{avatarChar}</div>
@@ -112,15 +136,31 @@ export function TodayTab({
             <div className="capsule-note">{myMood?.note || '点下面选一个此刻的心情'}</div>
           </div>
         </div>
-        <span className="capsule-heart" aria-hidden="true">♥</span>
+        <button
+          type="button"
+          className={`capsule-poke-btn ${poking ? 'is-poking' : ''}`}
+          onClick={handlePokeClick}
+          title="轻轻戳一下 TA，发送想你心跳"
+          aria-label="轻轻戳一下另一半"
+        >
+          ♥
+        </button>
         <div className="capsule-person right">
           <div className="capsule-meta">
             <div className="capsule-name">
               {partnerMood ? `${getMoodEmoji(partnerMood.mood_type)} ${getMoodLabel(partnerMood.mood_type)}` : '等待记录'} · 另一半
             </div>
-            <div className="capsule-note">{partnerMood?.note || '等 TA 分享今天的状态'}</div>
+            <div className="capsule-note">{partnerMood?.note || '点中间 ♥ 可轻轻戳一下 TA'}</div>
           </div>
-          <div className="capsule-avatar partner">TA</div>
+          <button
+            type="button"
+            className="capsule-avatar partner"
+            style={{ border: 0, cursor: 'pointer' }}
+            onClick={handlePokeClick}
+            title="轻轻戳一下 TA"
+          >
+            TA
+          </button>
         </div>
       </div>
 
@@ -253,6 +293,72 @@ export function TodayTab({
           </button>
         </form>
       </section>
+
+      {/* 每日一问（极简折叠卡，双方回答后同步翻牌揭晓） */}
+      {dailyQuestion && (
+        <section className={`s-card daily-q-card ${questionExpanded ? 'is-open' : ''}`}>
+          <button
+            type="button"
+            className="daily-q-header"
+            onClick={() => setQuestionExpanded((open) => !open)}
+          >
+            <div className="daily-q-head-left">
+              <span className="daily-q-kicker">✨ 每日一问 · #{dailyQuestion.question_number}</span>
+              <span
+                className={`daily-q-pill ${
+                  dailyQuestion.unlocked ? 'unlocked' : dailyQuestion.my_answer ? 'waiting' : ''
+                }`}
+              >
+                {dailyQuestion.unlocked
+                  ? '双方已解锁'
+                  : dailyQuestion.my_answer
+                    ? '等 TA 翻牌'
+                    : dailyQuestion.partner_answered
+                      ? 'TA 已答 · 等你'
+                      : '去回答'}
+              </span>
+            </div>
+            <p className="daily-q-text serif-display">{dailyQuestion.question_text}</p>
+          </button>
+
+          {questionExpanded && (
+            <div className="daily-q-body">
+              {dailyQuestion.unlocked ? (
+                <div className="daily-q-reveal-grid">
+                  <div className="daily-q-ans-box">
+                    <small>我的回答</small>
+                    <p>{dailyQuestion.my_answer}</p>
+                  </div>
+                  <div className="daily-q-ans-box partner">
+                    <small>TA 的回答</small>
+                    <p>{dailyQuestion.partner_answer}</p>
+                  </div>
+                </div>
+              ) : dailyQuestion.my_answer ? (
+                <div className="daily-q-waiting-box">
+                  <div className="daily-q-ans-box">
+                    <small>我已写好（静待 TA 回答后一起翻牌）</small>
+                    <p>{dailyQuestion.my_answer}</p>
+                  </div>
+                </div>
+              ) : (
+                <form className="daily-q-form" onSubmit={handleQuestionSubmit}>
+                  <input
+                    className="s-input"
+                    value={questionInput}
+                    onChange={(e) => setQuestionInput(e.target.value)}
+                    placeholder="写下你的回答，双方都答完才能互相看到…"
+                    maxLength={400}
+                  />
+                  <button className="mood-save-btn" type="submit" disabled={isSubmitting || !questionInput.trim()}>
+                    提交
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 双列信息卡 */}
       <div className="today-dual-grid">

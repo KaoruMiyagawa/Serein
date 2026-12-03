@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import type { PetExpression } from './types'
+import { PixelCatSvg } from './components/PixelCatSvg'
+import type { PetAccessory, PetCoat, PetExpression } from './types'
 import './Pet.css'
 
 const AWAKE_LINES = [
@@ -15,9 +16,19 @@ type PetProps = {
   signalText: string
   signalExpression: PetExpression
   signalId: number
+  coat?: PetCoat
+  accessory?: PetAccessory
 }
 
-export default function Pet({ isNight, hasUnread, signalText, signalExpression, signalId }: PetProps) {
+export default function Pet({
+  isNight,
+  hasUnread,
+  signalText,
+  signalExpression,
+  signalId,
+  coat = 'ginger',
+  accessory = 'none',
+}: PetProps) {
   const [tapBubble, setTapBubble] = useState('')
   const [tapExpression, setTapExpression] = useState<PetExpression | null>(null)
   const [squishKey, setSquishKey] = useState(0)
@@ -142,91 +153,14 @@ export default function Pet({ isNight, hasUnread, signalText, signalExpression, 
         onPointerUp={handlePointerUp}
         aria-label="点击或拖动像素小猫互动"
       >
-        <svg viewBox="0 0 20 20" className="pet-pixel-svg" aria-hidden="true">
-          {/* 开心像素爱心 */}
-          {isHappy && (
-            <g className="pet-px-heart" fill="#e06d5c">
-              <rect x="8" y="1" width="1" height="1" />
-              <rect x="10" y="1" width="1" height="1" />
-              <rect x="7" y="2" width="5" height="1" />
-              <rect x="8" y="3" width="3" height="1" />
-              <rect x="9" y="4" width="1" height="1" />
-            </g>
-          )}
-
-          {/* 睡觉 zZ */}
-          {expression === 'sleep' && (
-            <g className="pet-px-zzz" fill="#c47664">
-              <rect x="15" y="2" width="3" height="1" />
-              <rect x="16" y="3" width="1" height="1" />
-              <rect x="15" y="4" width="3" height="1" />
-            </g>
-          )}
-
-          {/* 摇动的像素尾巴 */}
-          <g className="pet-px-tail" fill="#b8654e">
-            <rect x="14" y="14" width="2" height="1" />
-            <rect x="15" y="13" width="2" height="1" />
-            <rect x="16" y="11" width="1" height="2" />
-          </g>
-
-          {/* 尖耳朵 */}
-          <rect x="5" y="4" width="2" height="2" fill="#c9745d" />
-          <rect x="6" y="5" width="1" height="1" fill="#f3c4b6" />
-          <rect x="12" y="4" width="2" height="2" fill="#c9745d" />
-          <rect x="12" y="5" width="1" height="1" fill="#f3c4b6" />
-
-          {/* 脑袋与额头条纹 */}
-          <rect x="5" y="6" width="9" height="5" fill="#d9876c" />
-          <rect x="4" y="7" width="11" height="3" fill="#d9876c" />
-          <rect x="8" y="6" width="1" height="1" fill="#b35f48" />
-          <rect x="10" y="6" width="1" height="1" fill="#b35f48" />
-
-          {/* 坐姿身体与奶油小胸毛 */}
-          <rect x="5" y="11" width="9" height="5" fill="#d9876c" />
-          <rect x="6" y="12" width="7" height="4" fill="#d9876c" />
-          <rect x="8" y="12" width="3" height="3" fill="#fff4e8" />
-
-          {/* 小白爪 */}
-          <rect x="6" y="16" width="2" height="1" fill="#fff4e8" />
-          <rect x="11" y="16" width="2" height="1" fill="#fff4e8" />
-
-          {/* 眼睛表情 */}
-          {expression === 'awake' && (
-            <g className="pet-px-blink" fill="#2b211c">
-              <rect x="6" y="8" width="1" height="2" />
-              <rect x="12" y="8" width="1" height="2" />
-            </g>
-          )}
-          {expression === 'happy' && (
-            <g fill="#2b211c">
-              <rect x="6" y="8" width="2" height="1" />
-              <rect x="11" y="8" width="2" height="1" />
-            </g>
-          )}
-          {expression === 'sleep' && (
-            <g fill="#2b211c">
-              <rect x="6" y="9" width="2" height="1" />
-              <rect x="11" y="9" width="2" height="1" />
-            </g>
-          )}
-
-          {/* 腮红与小鼻 */}
-          <rect x="5" y="9" width="1" height="1" fill="#f3b6a6" />
-          <rect x="13" y="9" width="1" height="1" fill="#f3b6a6" />
-          <rect x="9" y="9" width="1" height="1" fill="#b85b4c" />
-
-          {/* 未读消息像素小信封 */}
-          {showMail && (
-            <g className="pet-px-mail">
-              <rect x="14" y="6" width="5" height="4" fill="#fffdf9" />
-              <rect x="14" y="6" width="5" height="1" fill="#c47664" />
-              <rect x="15" y="7" width="1" height="1" fill="#c47664" />
-              <rect x="17" y="7" width="1" height="1" fill="#c47664" />
-              <rect x="16" y="8" width="1" height="1" fill="#c47664" />
-            </g>
-          )}
-        </svg>
+        <PixelCatSvg
+          coat={coat}
+          accessory={accessory}
+          expression={expression}
+          showHeart={isHappy}
+          showMail={showMail}
+          className="pet-pixel-svg"
+        />
       </button>
     </div>
   )

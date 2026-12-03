@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { mailboxSound, readSoundEnabled } from '../mailboxSound'
-import type { TimeAtmosphere } from '../types'
+import type { PetAccessory, PetCoat, TimeAtmosphere } from '../types'
+import { PixelCatSvg } from './PixelCatSvg'
 import './CatSplashIntro.css'
 
 type SplashPhase = 'idle' | 'hop1' | 'hop2' | 'meow' | 'reveal'
@@ -8,6 +9,8 @@ type SplashPhase = 'idle' | 'hop1' | 'hop2' | 'meow' | 'reveal'
 type CatSplashIntroProps = {
   atmosphere: TimeAtmosphere
   spaceName?: string | null
+  coat?: PetCoat
+  accessory?: PetAccessory
   onDone: () => void
 }
 
@@ -18,7 +21,13 @@ const MEOW_NOTES = [
   { char: '♫', nx: '32px', ny: '-58px', nr: '12deg' },
 ] as const
 
-export function CatSplashIntro({ atmosphere, spaceName, onDone }: CatSplashIntroProps) {
+export function CatSplashIntro({
+  atmosphere,
+  spaceName,
+  coat = 'ginger',
+  accessory = 'none',
+  onDone,
+}: CatSplashIntroProps) {
   const [phase, setPhase] = useState<SplashPhase>('idle')
   const meowPlayedRef = useRef(false)
   const doneCalledRef = useRef(false)
@@ -145,50 +154,13 @@ export function CatSplashIntro({ atmosphere, spaceName, onDone }: CatSplashIntro
               </>
             )}
 
-            <svg viewBox="0 0 20 20" className="cat-splash-svg" aria-hidden="true">
-              {/* 摇动尾巴 */}
-              <g fill="#b8654e">
-                <rect x="14" y="14" width="2" height="1" />
-                <rect x="15" y="13" width="2" height="1" />
-                <rect x="16" y="11" width="1" height="2" />
-              </g>
-              {/* 尖耳朵 */}
-              <rect x="5" y="4" width="2" height="2" fill="#c9745d" />
-              <rect x="6" y="5" width="1" height="1" fill="#f3c4b6" />
-              <rect x="12" y="4" width="2" height="2" fill="#c9745d" />
-              <rect x="12" y="5" width="1" height="1" fill="#f3c4b6" />
-              {/* 脑袋与条纹 */}
-              <rect x="5" y="6" width="9" height="5" fill="#d9876c" />
-              <rect x="4" y="7" width="11" height="3" fill="#d9876c" />
-              <rect x="8" y="6" width="1" height="1" fill="#b35f48" />
-              <rect x="10" y="6" width="1" height="1" fill="#b35f48" />
-              {/* 身体与奶油胸毛 */}
-              <rect x="5" y="11" width="9" height="5" fill="#d9876c" />
-              <rect x="6" y="12" width="7" height="4" fill="#d9876c" />
-              <rect x="8" y="12" width="3" height="3" fill="#fff4e8" />
-              {/* 小白爪 */}
-              <rect x="6" y="16" width="2" height="1" fill="#fff4e8" />
-              <rect x="11" y="16" width="2" height="1" fill="#fff4e8" />
-
-              {/* 眼睛：跳跃时睁眼，喵一声时开心弯眼 */}
-              {isMeowing ? (
-                <g fill="#2b211c">
-                  <rect x="6" y="8" width="2" height="1" />
-                  <rect x="11" y="8" width="2" height="1" />
-                </g>
-              ) : (
-                <g fill="#2b211c">
-                  <rect x="6" y="8" width="1" height="2" />
-                  <rect x="12" y="8" width="1" height="2" />
-                </g>
-              )}
-
-              {/* 腮红与小鼻 / 喵叫张嘴 */}
-              <rect x="5" y="9" width="1" height="1" fill="#f3b6a6" />
-              <rect x="13" y="9" width="1" height="1" fill="#f3b6a6" />
-              <rect x="9" y="9" width="1" height="1" fill="#b85b4c" />
-              {isMeowing && <rect x="9" y="10" width="1" height="1" fill="#f29a8f" />}
-            </svg>
+            <PixelCatSvg
+              coat={coat}
+              accessory={accessory}
+              expression={isMeowing ? 'happy' : 'awake'}
+              isMeowing={isMeowing}
+              className="cat-splash-svg"
+            />
           </div>
         </div>
 
