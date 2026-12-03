@@ -92,7 +92,12 @@ function App() {
   const [mailboxOpen, setMailboxOpen] = useState(false)
   const [mailboxInitialMode, setMailboxInitialMode] = useState<MailboxInitialMode>('mailbox')
   const [mailboxInitialLetterId, setMailboxInitialLetterId] = useState<number | null>(null)
-  const [splashVisible, setSplashVisible] = useState(true)
+  const [petEnabled, setPetEnabled] = useState(
+    () => localStorage.getItem('serein_pet_enabled') !== 'false',
+  )
+  const [splashVisible, setSplashVisible] = useState(
+    () => localStorage.getItem('serein_pet_enabled') !== 'false',
+  )
   const [splashKey, setSplashKey] = useState(0)
 
   const [spaceMode, setSpaceMode] = useState<'create' | 'join'>('create')
@@ -1322,6 +1327,7 @@ function App() {
                 atmospherePref={atmospherePref}
                 oauthProviders={oauthProviders}
                 petFishCount={petStatus.fish_count}
+                petEnabled={petEnabled}
                 isSubmitting={isSubmitting}
                 onChangeAtmosphere={handleChangeAtmosphere}
                 onUpdateNickname={handleUpdateNickname}
@@ -1331,6 +1337,17 @@ function App() {
                 onBindOAuth={handleOAuthBind}
                 onUnbindOAuth={handleOAuthUnbind}
                 onCopyInvite={handleCopyInvite}
+                onTogglePet={() => {
+                  setPetEnabled((prev) => {
+                    const next = !prev
+                    localStorage.setItem('serein_pet_enabled', next ? 'true' : 'false')
+                    showToast(next ? '像素小猫已回来陪伴啦 🐱' : '已隐藏像素小猫，随时可在设置开启')
+                    if (next) {
+                      triggerPet('喵～我回来啦！', 'happy')
+                    }
+                    return next
+                  })
+                }}
                 onOpenWardrobe={() => setWardrobeOpen(true)}
                 onReplaySplash={() => {
                   setSplashKey((k) => k + 1)
@@ -1341,15 +1358,17 @@ function App() {
             )}
           </div>
 
-          <Pet
-            isNight={activeAtmosphere === 'night'}
-            hasUnread={(activeTab !== 'chat' && unreadMessages > 0) || unreadLettersCount > 0}
-            signalId={petSignal.id}
-            signalText={petSignal.text}
-            signalExpression={petSignal.expression}
-            coat={petStatus.pet_coat}
-            accessory={petStatus.pet_accessory}
-          />
+          {petEnabled && (
+            <Pet
+              isNight={activeAtmosphere === 'night'}
+              hasUnread={(activeTab !== 'chat' && unreadMessages > 0) || unreadLettersCount > 0}
+              signalId={petSignal.id}
+              signalText={petSignal.text}
+              signalExpression={petSignal.expression}
+              coat={petStatus.pet_coat}
+              accessory={petStatus.pet_accessory}
+            />
+          )}
 
           <PetWardrobeModal
             open={wardrobeOpen}

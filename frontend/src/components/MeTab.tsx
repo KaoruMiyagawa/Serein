@@ -26,6 +26,7 @@ type MeTabProps = {
   atmospherePref: AtmospherePreference
   oauthProviders: OAuthProviderStatus[]
   petFishCount: number
+  petEnabled: boolean
   isSubmitting: boolean
   onChangeAtmosphere: (pref: AtmospherePreference) => void
   onUpdateNickname: (nickname: string) => Promise<void>
@@ -35,6 +36,7 @@ type MeTabProps = {
   onBindOAuth: (provider: OAuthProvider) => Promise<void>
   onUnbindOAuth: (provider: OAuthProvider) => Promise<void>
   onCopyInvite: (code: string) => void
+  onTogglePet: () => void
   onOpenWardrobe: () => void
   onReplaySplash: () => void
   onLogout: () => void
@@ -46,6 +48,7 @@ export function MeTab({
   atmospherePref,
   oauthProviders,
   petFishCount,
+  petEnabled,
   isSubmitting,
   onChangeAtmosphere,
   onUpdateNickname,
@@ -55,6 +58,7 @@ export function MeTab({
   onBindOAuth,
   onUnbindOAuth,
   onCopyInvite,
+  onTogglePet,
   onOpenWardrobe,
   onReplaySplash,
   onLogout,
@@ -201,6 +205,19 @@ export function MeTab({
             </button>
           </form>
         )}
+
+        <div className="settings-row" role="group" aria-label="像素小猫陪伴开关">
+          <span>🐾 像素小猫陪伴</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={petEnabled}
+            className={`s-switch ${petEnabled ? 'is-on' : ''}`}
+            onClick={onTogglePet}
+          >
+            <span className="s-switch-thumb" />
+          </button>
+        </div>
 
         <button className="settings-row" type="button" onClick={onOpenWardrobe}>
           <span>🐱 像素小猫衣橱</span>
