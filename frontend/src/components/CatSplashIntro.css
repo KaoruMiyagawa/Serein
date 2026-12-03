@@ -1,0 +1,326 @@
+/* ==========================================================================
+   Serein 开屏动画：像素小猫跳两步 → 喵～一声 → 光幕展开主页面
+   ========================================================================== */
+
+.cat-splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 44%, #362925 0%, #1d1716 58%, #130f0f 100%);
+  color: #f7eee5;
+  overflow: hidden;
+  transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), filter 0.52s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cat-splash-overlay.is-light-atmo {
+  background: radial-gradient(circle at 50% 44%, #fbf4ea 0%, #f1e3d3 60%, #e5d2bf 100%);
+  color: #3d2e26;
+}
+
+.cat-splash-overlay.is-revealing {
+  opacity: 0;
+  transform: scale(1.09);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+.cat-splash-skip {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  right: 18px;
+  z-index: 5;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  font-size: 12px;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+
+.cat-splash-skip:hover {
+  opacity: 0.9;
+}
+
+.cat-splash-skip:active {
+  transform: scale(0.94);
+}
+
+.cat-splash-stage {
+  position: relative;
+  width: min(100%, 340px);
+  height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 喵一声时从中心扩散的温暖光环 */
+.cat-splash-halo {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.35);
+  background: radial-gradient(circle, rgba(226, 138, 108, 0.42), rgba(226, 138, 108, 0) 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cat-splash-halo.bloom {
+  animation: cat-halo-bloom 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes cat-halo-bloom {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.4);
+  }
+}
+
+/* 地面线条与两枚小爪印 */
+.cat-splash-track {
+  position: relative;
+  width: 240px;
+  height: 120px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cat-splash-floor {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 12px;
+  height: 2px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, rgba(214, 132, 108, 0.42), transparent);
+}
+
+.cat-paw-print {
+  position: absolute;
+  bottom: 10px;
+  font-size: 12px;
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+  color: rgba(214, 132, 108, 0.75);
+}
+
+.cat-paw-print.paw-1 {
+  left: 42px;
+}
+
+.cat-paw-print.paw-2 {
+  left: 92px;
+}
+
+.cat-paw-print.visible {
+  animation: cat-paw-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes cat-paw-pop {
+  0% { opacity: 0; transform: scale(0.4) translateY(4px); }
+  60% { opacity: 0.85; transform: scale(1.1) translateY(0); }
+  100% { opacity: 0.5; transform: scale(1) translateY(0); }
+}
+
+/* 像素小猫位移与跳两步动画 */
+.cat-splash-actor {
+  position: relative;
+  z-index: 3;
+  width: 88px;
+  height: 88px;
+  margin-bottom: 10px;
+  transform: translateX(-78px);
+}
+
+.cat-splash-actor.step-hop1 {
+  animation: cat-hop-1 0.46s cubic-bezier(0.34, 0.02, 0.36, 1) forwards;
+}
+
+.cat-splash-actor.step-hop2 {
+  animation: cat-hop-2 0.46s cubic-bezier(0.34, 0.02, 0.36, 1) forwards;
+}
+
+.cat-splash-actor.step-meow {
+  transform: translateX(0);
+  animation: cat-meow-pop 0.56s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes cat-hop-1 {
+  0% {
+    transform: translate3d(-78px, 0, 0) scale(1, 1);
+  }
+  16% {
+    transform: translate3d(-74px, 3px, 0) scale(1.1, 0.86);
+  }
+  52% {
+    transform: translate3d(-56px, -34px, 0) scale(0.92, 1.1) rotate(4deg);
+  }
+  84% {
+    transform: translate3d(-38px, 4px, 0) scale(1.12, 0.85);
+  }
+  100% {
+    transform: translate3d(-38px, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes cat-hop-2 {
+  0% {
+    transform: translate3d(-38px, 0, 0) scale(1, 1);
+  }
+  16% {
+    transform: translate3d(-34px, 3px, 0) scale(1.1, 0.86);
+  }
+  52% {
+    transform: translate3d(-16px, -38px, 0) scale(0.92, 1.12) rotate(-4deg);
+  }
+  84% {
+    transform: translate3d(0, 4px, 0) scale(1.14, 0.84);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes cat-meow-pop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  30% {
+    transform: translate3d(0, -10px, 0) scale(1.06, 1.06);
+  }
+  65% {
+    transform: translate3d(0, 2px, 0) scale(1.03, 0.96);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+.cat-splash-svg {
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.24));
+}
+
+/* 喵～气泡与音符粒子 */
+.cat-meow-bubble {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  transform: translateX(-50%) scale(0.5);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d87b64, #be6250);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px -8px rgba(190, 98, 80, 0.72);
+  opacity: 0;
+  animation: cat-bubble-in 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.cat-meow-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  background: #c56956;
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 2px;
+}
+
+@keyframes cat-bubble-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px) scale(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.cat-note-burst {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  pointer-events: none;
+}
+
+.cat-note {
+  position: absolute;
+  font-size: 15px;
+  color: #e7967a;
+  opacity: 0;
+  animation: cat-note-fly 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes cat-note-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--nx), var(--ny)) scale(1.15) rotate(var(--nr));
+  }
+}
+
+.cat-splash-brand {
+  margin-top: 22px;
+  text-align: center;
+  animation: cat-brand-in 0.5s ease both;
+}
+
+@keyframes cat-brand-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cat-splash-logo {
+  font-size: 13px;
+  letter-spacing: 0.28em;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.cat-splash-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  opacity: 0.56;
+}

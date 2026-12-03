@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import './App.css'
 import Pet from './Pet'
 import {
+  API_BASE_URL,
   ATMOSPHERE_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
   apiRequest,
@@ -10,6 +11,7 @@ import {
   parseUtcTimestamp,
 } from './api'
 import { AuthFormView, SpaceBindView } from './components/AuthView'
+import { CatSplashIntro } from './components/CatSplashIntro'
 import { ChatTab } from './components/ChatTab'
 import {
   MailboxStudio,
@@ -19,20 +21,23 @@ import {
 import { MeTab } from './components/MeTab'
 import { RecordsTab } from './components/RecordsTab'
 import { TodayTab } from './components/TodayTab'
-import type {
-  Anniversary,
-  AtmospherePreference,
-  AuthMode,
-  CoupleSpace,
-  Letter,
-  Memory,
-  Mood,
-  PetExpression,
-  SpaceMessage,
-  TabKey,
-  TimeAtmosphere,
-  TodayCheckIn,
-  User,
+import {
+  getMoodCatReaction,
+  type Anniversary,
+  type AtmospherePreference,
+  type AuthMode,
+  type CoupleSpace,
+  type Letter,
+  type Memory,
+  type Mood,
+  type OAuthProvider,
+  type OAuthProviderStatus,
+  type PetExpression,
+  type SpaceMessage,
+  type TabKey,
+  type TimeAtmosphere,
+  type TodayCheckIn,
+  type User,
 } from './types'
 
 type ToastState = {
@@ -69,6 +74,8 @@ function App() {
   const [mailboxOpen, setMailboxOpen] = useState(false)
   const [mailboxInitialMode, setMailboxInitialMode] = useState<MailboxInitialMode>('mailbox')
   const [mailboxInitialLetterId, setMailboxInitialLetterId] = useState<number | null>(null)
+  const [splashVisible, setSplashVisible] = useState(true)
+  const [splashKey, setSplashKey] = useState(0)
 
   const [spaceMode, setSpaceMode] = useState<'create' | 'join'>('create')
   const [spaceName, setSpaceName] = useState('')
@@ -80,6 +87,7 @@ function App() {
 
   const [authMessage, setAuthMessage] = useState('')
   const [authError, setAuthError] = useState('')
+  const [oauthProviders, setOauthProviders] = useState<OAuthProviderStatus[]>([])
   const [toast, setToast] = useState<ToastState>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [petSignal, setPetSignal] = useState<PetSignal>({ id: 0, text: '', expression: 'awake' })
@@ -152,15 +160,66 @@ function App() {
   )
 
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-    if (!token) return
-    apiRequest<User>('/auth/me', {}, token)
-      .then(async (currentUser) => {
-        setUser(currentUser)
-        await loadSpace(token)
-      })
-      .catch(() => localStorage.removeItem(TOKEN_STORAGE_KEY))
-  }, [loadSpace])
+    apiRequest<OAuthProviderStatus[]>('/auth/oauth/providers')
+      .then((list) => setOauthProviders(list))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const restoreSession = () => {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+      if (!token) return
+      apiRequest<User>('/auth/me', {}, token)
+        .then(async (currentUser) => {
+          setUser(currentUser)
+          await loadSpace(token)
+        })
+        .catch(() => localStorage.removeItem(TOKEN_STORAGE_KEY))
+    }
+
+    const url = new URL(window.location.href)
+    const ticket = url.searchParams.get('ticket')
+    const oauthError = url.searchParams.get('oauth_error')
+    const isOAuthCallback = url.pathname === '/oauth/callback' || Boolean(ticket || oauthError)
+
+    if (isOAuthCallback) {
+      window.history.replaceState({}, '', '/')
+      if (oauthError) {
+        setAuthError(oauthError)
+        showToast(oauthError, true)
+        restoreSession()
+        return
+      }
+      if (ticket) {
+        setIsSubmitting(true)
+        apiRequest<{ access_token: string; user: User; action: string; provider: string }>(
+          '/auth/oauth/exchange',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket }),
+          },
+        )
+          .then(async (data) => {
+            localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token)
+            setUser(data.user)
+            const providerLabel = data.provider === 'wechat' ? '微信' : data.provider === 'qq' ? 'QQ' : '第三方账号'
+            showToast(data.action === 'bind' ? `${providerLabel}绑定成功` : `${providerLabel}登录成功`)
+            await loadSpace(data.access_token)
+          })
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : '第三方登录失败，请重试'
+            setAuthError(msg)
+            showToast(msg, true)
+            restoreSession()
+          })
+          .finally(() => setIsSubmitting(false))
+        return
+      }
+    }
+
+    restoreSession()
+  }, [loadSpace, showToast])
 
   const syncRealtimeData = useCallback(
     async (token: string, currentUserId: number) => {
@@ -506,6 +565,8 @@ function App() {
         token,
       )
       setMoods((current) => [...current.filter((item) => item.user_id !== data.user_id), data])
+      const catReaction = getMoodCatReaction(moodType)
+      triggerPet(catReaction.text, catReaction.expression)
       showToast('今天的心情已同步')
     } catch (requestError) {
       showToast(requestError instanceof Error ? requestError.message : '心情保存失败', true)
@@ -761,13 +822,67 @@ function App() {
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+          body: JSON.stringify({
+            old_password: oldPassword || null,
+            new_password: newPassword,
+          }),
         },
         token,
       )
+      setUser((current) => (current ? { ...current, has_password: true } : current))
       showToast(data.message || '密码已修改')
     } catch (requestError) {
       showToast(requestError instanceof Error ? requestError.message : '密码修改失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  function handleOAuthLogin(provider: OAuthProvider) {
+    const matched = oauthProviders.find((item) => item.provider === provider)
+    const label = provider === 'wechat' ? '微信' : 'QQ'
+    if (matched && !matched.enabled) {
+      const tip = `${label}登录尚未配置开放平台参数，可在 backend/.env 配置或开启 OAUTH_MOCK_ENABLED=true`
+      setAuthError(tip)
+      showToast(tip, true)
+      return
+    }
+    const origin = encodeURIComponent(window.location.origin)
+    window.location.href = `${API_BASE_URL}/auth/oauth/${provider}/login?frontend_origin=${origin}`
+  }
+
+  async function handleOAuthBind(provider: OAuthProvider) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const origin = encodeURIComponent(window.location.origin)
+      const data = await apiRequest<{ authorize_url: string }>(
+        `/auth/oauth/${provider}/bind-url?frontend_origin=${origin}`,
+        { method: 'POST' },
+        token,
+      )
+      window.location.href = data.authorize_url
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '发起绑定失败', true)
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleOAuthUnbind(provider: OAuthProvider) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const updatedUser = await apiRequest<User>(
+        `/auth/oauth/${provider}/unbind`,
+        { method: 'DELETE' },
+        token,
+      )
+      setUser(updatedUser)
+      showToast(`${provider === 'wechat' ? '微信' : 'QQ'}已解绑`)
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '解绑失败', true)
     } finally {
       setIsSubmitting(false)
     }
@@ -885,6 +1000,14 @@ function App() {
 
   return (
     <div className="serein-shell" data-atmosphere={activeAtmosphere}>
+      {splashVisible && (
+        <CatSplashIntro
+          key={splashKey}
+          atmosphere={activeAtmosphere}
+          spaceName={space?.name}
+          onDone={() => setSplashVisible(false)}
+        />
+      )}
       {toast && <div className={`toast-pill ${toast.isError ? 'is-error' : ''}`}>{toast.text}</div>}
 
       {!user ? (
@@ -896,12 +1019,14 @@ function App() {
             isSubmitting={isSubmitting}
             message={authMessage}
             error={authError}
+            oauthProviders={oauthProviders}
             onSwitchMode={(nextMode) => {
               setMode(nextMode)
               setAuthError('')
               setAuthMessage('')
             }}
             onSubmit={handleAuthSubmit}
+            onOAuthLogin={handleOAuthLogin}
           />
         </main>
       ) : spaceLoading ? (
@@ -996,13 +1121,20 @@ function App() {
                 user={user}
                 space={space}
                 atmospherePref={atmospherePref}
+                oauthProviders={oauthProviders}
                 isSubmitting={isSubmitting}
                 onChangeAtmosphere={handleChangeAtmosphere}
                 onUpdateNickname={handleUpdateNickname}
                 onUpdateSpaceName={handleUpdateSpaceName}
                 onRegenerateInvite={handleRegenerateInvite}
                 onChangePassword={handleChangePassword}
+                onBindOAuth={handleOAuthBind}
+                onUnbindOAuth={handleOAuthUnbind}
                 onCopyInvite={handleCopyInvite}
+                onReplaySplash={() => {
+                  setSplashKey((k) => k + 1)
+                  setSplashVisible(true)
+                }}
                 onLogout={handleLogout}
               />
             )}

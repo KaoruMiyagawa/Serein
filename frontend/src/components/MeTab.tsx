@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import type { AtmospherePreference, CoupleSpace, User } from '../types'
+import type {
+  AtmospherePreference,
+  CoupleSpace,
+  OAuthProvider,
+  OAuthProviderStatus,
+  User,
+} from '../types'
 
 const ATMOSPHERE_OPTIONS: { value: AtmospherePreference; label: string }[] = [
   { value: 'auto', label: '自动' },
@@ -9,17 +15,26 @@ const ATMOSPHERE_OPTIONS: { value: AtmospherePreference; label: string }[] = [
   { value: 'night', label: '深夜' },
 ]
 
+const DEFAULT_OAUTH_PROVIDERS: OAuthProviderStatus[] = [
+  { provider: 'wechat', label: '微信', enabled: false, mode: 'unconfigured' },
+  { provider: 'qq', label: 'QQ', enabled: false, mode: 'unconfigured' },
+]
+
 type MeTabProps = {
   user: User
   space: CoupleSpace
   atmospherePref: AtmospherePreference
+  oauthProviders: OAuthProviderStatus[]
   isSubmitting: boolean
   onChangeAtmosphere: (pref: AtmospherePreference) => void
   onUpdateNickname: (nickname: string) => Promise<void>
   onUpdateSpaceName: (spaceName: string) => Promise<void>
   onRegenerateInvite: () => Promise<void>
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<void>
+  onBindOAuth: (provider: OAuthProvider) => Promise<void>
+  onUnbindOAuth: (provider: OAuthProvider) => Promise<void>
   onCopyInvite: (code: string) => void
+  onReplaySplash: () => void
   onLogout: () => void
 }
 
@@ -27,16 +42,20 @@ export function MeTab({
   user,
   space,
   atmospherePref,
+  oauthProviders,
   isSubmitting,
   onChangeAtmosphere,
   onUpdateNickname,
   onUpdateSpaceName,
   onRegenerateInvite,
   onChangePassword,
+  onBindOAuth,
+  onUnbindOAuth,
   onCopyInvite,
+  onReplaySplash,
   onLogout,
 }: MeTabProps) {
-  const [expanded, setExpanded] = useState<'none' | 'profile' | 'space' | 'password'>('none')
+  const [expanded, setExpanded] = useState<'none' | 'profile' | 'space' | 'password' | 'oauth'>('none')
   const [nicknameInput, setNicknameInput] = useState(user.nickname ?? '')
   const [spaceNameInput, setSpaceNameInput] = useState(space.name ?? '')
   const [oldPassword, setOldPassword] = useState('')
@@ -44,8 +63,11 @@ export function MeTab({
 
   const displayName = user.nickname || '还没有昵称'
   const avatarChar = (user.nickname || user.login).slice(0, 1)
+  const hasPassword = user.has_password !== false
+  const boundProviders = user.bound_providers ?? []
+  const providers = oauthProviders.length > 0 ? oauthProviders : DEFAULT_OAUTH_PROVIDERS
 
-  function toggle(section: 'profile' | 'space' | 'password') {
+  function toggle(section: 'profile' | 'space' | 'password' | 'oauth') {
     setExpanded((current) => (current === section ? 'none' : section))
   }
 
@@ -64,8 +86,8 @@ export function MeTab({
 
   async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!oldPassword || !newPassword) return
-    await onChangePassword(oldPassword, newPassword)
+    if ((hasPassword && !oldPassword) || !newPassword) return
+    await onChangePassword(hasPassword ? oldPassword : '', newPassword)
     setOldPassword('')
     setNewPassword('')
     setExpanded('none')
@@ -75,7 +97,13 @@ export function MeTab({
     <div className="tab-stack">
       {/* 个人名片 */}
       <section className="s-card me-profile-card">
-        <div className="me-avatar serif-display">{avatarChar}</div>
+        <div className="me-avatar serif-display">
+          {user.avatar_url ? (
+            <img src={user.avatar_url} alt={displayName} />
+          ) : (
+            avatarChar
+          )}
+        </div>
         <div>
           <h2 className="serif-display">{displayName}</h2>
           <p>{space.name || '你们的小屋'} · {user.login}</p>
@@ -170,32 +198,86 @@ export function MeTab({
           </form>
         )}
 
+        <button className="settings-row" type="button" onClick={onReplaySplash}>
+          <span>🐱 重播小猫开屏动画</span>
+          <small>再看一遍 ›</small>
+        </button>
+
+        <button className="settings-row" type="button" onClick={() => toggle('oauth')}>
+          <span>微信 / QQ 绑定</span>
+          <small>{boundProviders.length > 0 ? `已绑 ${boundProviders.length} 项` : '去绑定'} ›</small>
+        </button>
+        {expanded === 'oauth' && (
+          <div className="settings-expand oauth-bind-list">
+            {providers.map((item) => {
+              const isBound = boundProviders.includes(item.provider)
+              return (
+                <div key={item.provider} className="oauth-bind-item">
+                  <div>
+                    <strong>{item.label}</strong>
+                    <small>
+                      {isBound
+                        ? '已绑定'
+                        : item.mode === 'mock'
+                          ? '未绑定 · 本地模拟'
+                          : item.enabled
+                            ? '未绑定'
+                            : '待配置开放平台'}
+                    </small>
+                  </div>
+                  {isBound ? (
+                    <button
+                      className="mini-pill-btn"
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => onUnbindOAuth(item.provider)}
+                    >
+                      解绑
+                    </button>
+                  ) : (
+                    <button
+                      className="mini-pill-btn"
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => onBindOAuth(item.provider)}
+                    >
+                      去绑定
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         <button className="settings-row" type="button" onClick={() => toggle('password')}>
-          <span>修改密码</span>
+          <span>{hasPassword ? '修改密码' : '设置密码'}</span>
           <small>›</small>
         </button>
         {expanded === 'password' && (
           <form className="settings-expand" onSubmit={handlePasswordSubmit}>
-            <input
-              className="s-input"
-              type="password"
-              value={oldPassword}
-              onChange={(event) => setOldPassword(event.target.value)}
-              placeholder="旧密码"
-              minLength={8}
-              required
-            />
+            {hasPassword && (
+              <input
+                className="s-input"
+                type="password"
+                value={oldPassword}
+                onChange={(event) => setOldPassword(event.target.value)}
+                placeholder="旧密码"
+                minLength={8}
+                required
+              />
+            )}
             <input
               className="s-input"
               type="password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              placeholder="新密码（至少 8 位）"
+              placeholder={hasPassword ? '新密码（至少 8 位）' : '设置登录密码（至少 8 位）'}
               minLength={8}
               required
             />
             <button className="primary-btn" type="submit" disabled={isSubmitting}>
-              保存新密码
+              {hasPassword ? '保存新密码' : '保存密码'}
             </button>
           </form>
         )}

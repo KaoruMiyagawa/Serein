@@ -167,4 +167,67 @@ export const mailboxSound = {
     playTone(ctx, 320, 240, 0.1, 0.07, 'triangle', 0)
     playTone(ctx, 270, 210, 0.12, 0.05, 'triangle', 0.11)
   },
+
+  /** 吉祥物小猫轻盈跳步：软乎乎肉垫落地的啵声 */
+  catHop(enabled: boolean, pitchBoost = 1) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx || ctx.state !== 'running') return
+    playTone(ctx, 230 * pitchBoost, 370 * pitchBoost, 0.11, 0.07, 'sine', 0)
+  },
+
+  /** 吉祥物小猫软萌「喵～」：柔和共振峰滑音（未交互前若浏览器拦截则静默不报错） */
+  catMeow(enabled: boolean) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
+    if (ctx.state !== 'running') return
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const overtone = ctx.createOscillator()
+    const filter = ctx.createBiquadFilter()
+    const gain = ctx.createGain()
+
+    // 小奶猫「m-i-a-o~」音高曲线
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(540, now)
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.13)
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.28)
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.44)
+
+    overtone.type = 'sine'
+    overtone.frequency.setValueAtTime(1080, now)
+    overtone.frequency.exponentialRampToValueAtTime(1780, now + 0.13)
+    overtone.frequency.exponentialRampToValueAtTime(1320, now + 0.32)
+    overtone.frequency.exponentialRampToValueAtTime(960, now + 0.44)
+
+    filter.type = 'bandpass'
+    filter.Q.value = 1.6
+    filter.frequency.setValueAtTime(1150, now)
+    filter.frequency.exponentialRampToValueAtTime(1850, now + 0.14)
+    filter.frequency.exponentialRampToValueAtTime(1020, now + 0.44)
+
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.05)
+    gain.gain.exponentialRampToValueAtTime(0.095, now + 0.24)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46)
+
+    const overtoneGain = ctx.createGain()
+    overtoneGain.gain.value = 0.28
+
+    osc.connect(filter)
+    overtone.connect(overtoneGain)
+    overtoneGain.connect(filter)
+    filter.connect(gain)
+    gain.connect(ctx.destination)
+
+    osc.start(now)
+    overtone.start(now)
+    osc.stop(now + 0.48)
+    overtone.stop(now + 0.48)
+  },
 }
