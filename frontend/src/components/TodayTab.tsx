@@ -212,8 +212,14 @@ export function TodayTab({
           <span>今日共同打卡 · {getTodayDisplayLabel()}</span>
           <span className="hero-badge">{bothDone ? '已点亮 ✨' : myChecked ? '等 TA 点亮' : '等你来点亮'}</span>
         </div>
-        <div className="hero-count serif-display">
-          {checkInCount} <span>/ 2</span>
+        <div className="hero-count-row">
+          <div className="hero-count serif-display">
+            {checkInCount} <span>/ 2</span>
+          </div>
+          <div className="hero-streak-stats">
+            <span className="hero-stat-pill">🔥 连续 {todayCheckIn?.current_streak_days ?? 0} 天</span>
+            <span className="hero-stat-pill">累计 {todayCheckIn?.total_days ?? 0} 天</span>
+          </div>
         </div>
         <p className="hero-desc">
           {bothDone

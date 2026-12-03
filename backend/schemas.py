@@ -143,12 +143,15 @@ class DailyCheckInInput(BaseModel):
 
 
 class DailyCheckInResponse(BaseModel):
-    # 返回今天两个人各自是否完成打卡及打卡寄语。
+    # 返回今天两个人各自是否完成打卡、打卡寄语，以及累计/连续打卡天数统计。
     check_in_date: str
     my_checked_in: bool
     partner_checked_in: bool
     my_note: str | None = None
     partner_note: str | None = None
+    total_days: int = 0
+    both_total_days: int = 0
+    current_streak_days: int = 0
 
 
 class AnniversaryCreate(BaseModel):

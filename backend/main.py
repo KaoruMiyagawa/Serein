@@ -2,7 +2,7 @@ import os
 import secrets
 import string
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -381,19 +381,36 @@ def today_check_in(user: User = Depends(get_current_user), db: Session = Depends
         raise HTTPException(status_code=404, detail="请先加入情侣空间")
 
     today = date.today()
-    records = db.scalars(
-        select(DailyCheckIn).where(
-            and_(DailyCheckIn.space_id == space.id, DailyCheckIn.check_in_date == today)
-        )
+    all_records = db.scalars(
+        select(DailyCheckIn).where(DailyCheckIn.space_id == space.id)
     ).all()
-    my_record = next((record for record in records if record.user_id == user.id), None)
-    partner_record = next((record for record in records if record.user_id != user.id), None)
+    today_records = [r for r in all_records if r.check_in_date == today]
+    my_record = next((record for record in today_records if record.user_id == user.id), None)
+    partner_record = next((record for record in today_records if record.user_id != user.id), None)
+
+    by_date: dict[date, set[int]] = defaultdict(set)
+    for rec in all_records:
+        by_date[rec.check_in_date].add(rec.user_id)
+
+    total_days = len(by_date)
+    both_total_days = sum(1 for uids in by_date.values() if len(uids) >= 2)
+
+    # 连续打卡天数：从今天（若今天还没打则从昨天）往前连续推算
+    cursor = today if today in by_date else today - timedelta(days=1)
+    streak = 0
+    while cursor in by_date:
+        streak += 1
+        cursor -= timedelta(days=1)
+
     return DailyCheckInResponse(
         check_in_date=today.isoformat(),
         my_checked_in=my_record is not None,
         partner_checked_in=partner_record is not None,
         my_note=my_record.note if my_record else None,
         partner_note=partner_record.note if partner_record else None,
+        total_days=total_days,
+        both_total_days=both_total_days,
+        current_streak_days=streak,
     )
 
 

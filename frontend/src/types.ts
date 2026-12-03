@@ -34,6 +34,9 @@ export type TodayCheckIn = {
   partner_checked_in: boolean
   my_note: string | null
   partner_note: string | null
+  total_days?: number
+  both_total_days?: number
+  current_streak_days?: number
 }
 
 export type Anniversary = {
