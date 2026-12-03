@@ -186,8 +186,8 @@ export const mailboxSound = {
     playTone(ctx, 230 * pitchBoost, 370 * pitchBoost, 0.11, 0.07, 'sine', 0)
   },
 
-  /** 吉祥物小猫软萌「喵～」：柔和共振峰滑音（未交互前若浏览器拦截则静默不报错） */
-  catMeow(enabled: boolean) {
+  /** 吉祥物小猫软萌「喵～」：柔和共振峰滑音（支持自然音高微调，每次点都像真小猫） */
+  catMeow(enabled: boolean, pitchScale = 1) {
     if (!enabled) return
     const ctx = getAudioContext()
     if (!ctx) return
@@ -197,6 +197,7 @@ export const mailboxSound = {
     if (ctx.state !== 'running') return
 
     const now = ctx.currentTime
+    const p = Math.max(0.85, Math.min(1.22, pitchScale))
     const osc = ctx.createOscillator()
     const overtone = ctx.createOscillator()
     const filter = ctx.createBiquadFilter()
@@ -204,22 +205,22 @@ export const mailboxSound = {
 
     // 小奶猫「m-i-a-o~」音高曲线
     osc.type = 'triangle'
-    osc.frequency.setValueAtTime(540, now)
-    osc.frequency.exponentialRampToValueAtTime(920, now + 0.13)
-    osc.frequency.exponentialRampToValueAtTime(760, now + 0.28)
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.44)
+    osc.frequency.setValueAtTime(540 * p, now)
+    osc.frequency.exponentialRampToValueAtTime(920 * p, now + 0.13)
+    osc.frequency.exponentialRampToValueAtTime(760 * p, now + 0.28)
+    osc.frequency.exponentialRampToValueAtTime(520 * p, now + 0.44)
 
     overtone.type = 'sine'
-    overtone.frequency.setValueAtTime(1080, now)
-    overtone.frequency.exponentialRampToValueAtTime(1780, now + 0.13)
-    overtone.frequency.exponentialRampToValueAtTime(1320, now + 0.32)
-    overtone.frequency.exponentialRampToValueAtTime(960, now + 0.44)
+    overtone.frequency.setValueAtTime(1080 * p, now)
+    overtone.frequency.exponentialRampToValueAtTime(1780 * p, now + 0.13)
+    overtone.frequency.exponentialRampToValueAtTime(1320 * p, now + 0.32)
+    overtone.frequency.exponentialRampToValueAtTime(960 * p, now + 0.44)
 
     filter.type = 'bandpass'
     filter.Q.value = 1.6
-    filter.frequency.setValueAtTime(1150, now)
-    filter.frequency.exponentialRampToValueAtTime(1850, now + 0.14)
-    filter.frequency.exponentialRampToValueAtTime(1020, now + 0.44)
+    filter.frequency.setValueAtTime(1150 * p, now)
+    filter.frequency.exponentialRampToValueAtTime(1850 * p, now + 0.14)
+    filter.frequency.exponentialRampToValueAtTime(1020 * p, now + 0.44)
 
     gain.gain.setValueAtTime(0.0001, now)
     gain.gain.linearRampToValueAtTime(0.14, now + 0.05)
