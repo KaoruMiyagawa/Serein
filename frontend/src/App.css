@@ -1,6 +1,12 @@
 /* ===== 沉沦 Serein · 雾感暖白 × 私人手账感主题系统 ===== */
 
 .serein-shell {
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 160ms;
+  --dur-base: 260ms;
+  --dur-slow: 380ms;
+
   --s-bg: #f8f4ee;
   --s-outer-bg: #ebe5dc;
   --s-glow-1: rgba(238, 187, 152, 0.36);
@@ -1825,6 +1831,153 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ==========================================================================
+   Animation & Micro-interaction Pack — 统一动效语言（错落入场 · 悬浮微抬 · 抽屉滑入）
+   ========================================================================== */
+
+/* 1. Tab 切换时卡片柔和错落入场（仅 backwards，不残留 transform 影响 fixed 定位） */
+.tab-stack > * {
+  animation: amp-card-enter 0.34s var(--ease-out-expo) backwards;
+}
+
+.tab-stack > *:nth-child(1) { animation-delay: 0ms; }
+.tab-stack > *:nth-child(2) { animation-delay: 42ms; }
+.tab-stack > *:nth-child(3) { animation-delay: 84ms; }
+.tab-stack > *:nth-child(4) { animation-delay: 126ms; }
+.tab-stack > *:nth-child(5) { animation-delay: 168ms; }
+.tab-stack > *:nth-child(6) { animation-delay: 210ms; }
+.tab-stack > *:nth-child(7) { animation-delay: 252ms; }
+
+@keyframes amp-card-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 2. 可交互卡片悬浮微抬与按压回弹 */
+.dual-card,
+.bento-tile,
+.mailbox-entry-card.today-letter-alert,
+.timeline-card {
+  transition:
+    transform var(--dur-base) var(--ease-out-expo),
+    box-shadow var(--dur-base) var(--ease-out-expo),
+    border-color var(--dur-fast) ease;
+}
+
+@media (hover: hover) {
+  .dual-card:hover,
+  .bento-tile:hover,
+  .mailbox-entry-card.today-letter-alert:hover {
+    transform: translate3d(0, -2px, 0);
+    border-color: rgba(196, 118, 100, 0.34);
+    box-shadow: 0 16px 32px -20px rgba(72, 46, 36, 0.28);
+  }
+
+  .primary-btn:hover:not(:disabled),
+  .fab-add:hover {
+    transform: translate3d(0, -1px, 0);
+    filter: brightness(1.04);
+  }
+}
+
+.dual-card:active,
+.primary-btn:active:not(:disabled),
+.hero-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* 3. 底部抽屉与大图预览的丝滑滑入/缩放转场 */
+.sheet-backdrop {
+  animation: amp-fade-in 0.22s ease-out;
+}
+
+.sheet-panel {
+  animation: amp-sheet-up 0.32s var(--ease-out-expo);
+}
+
+@keyframes amp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes amp-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.lightbox-backdrop {
+  animation: amp-fade-in 0.2s ease-out;
+}
+
+.lightbox-img {
+  animation: amp-zoom-in 0.28s var(--ease-out-expo);
+}
+
+@keyframes amp-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 4. 列表项（愿望清单 & 时间线）轻盈级联入场 */
+.wish-row,
+.timeline-card {
+  animation: amp-list-item 0.28s var(--ease-out-expo) backwards;
+}
+
+.wish-row:nth-child(1), .timeline-card:nth-child(1) { animation-delay: 20ms; }
+.wish-row:nth-child(2), .timeline-card:nth-child(2) { animation-delay: 55ms; }
+.wish-row:nth-child(3), .timeline-card:nth-child(3) { animation-delay: 90ms; }
+.wish-row:nth-child(4), .timeline-card:nth-child(4) { animation-delay: 125ms; }
+.wish-row:nth-child(5), .timeline-card:nth-child(5) { animation-delay: 160ms; }
+
+@keyframes amp-list-item {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 5. 背景氛围光斑极慢呼吸漂移，让画面更有生命感 */
+.ambient-orb-1 {
+  animation: amp-orb-drift-1 16s ease-in-out infinite alternate;
+}
+
+.ambient-orb-2 {
+  animation: amp-orb-drift-2 20s ease-in-out infinite alternate;
+}
+
+@keyframes amp-orb-drift-1 {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(16px, 22px, 0) scale(1.07); }
+}
+
+@keyframes amp-orb-drift-2 {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-18px, -16px, 0) scale(1.08); }
 }
 
 .fab-add {
