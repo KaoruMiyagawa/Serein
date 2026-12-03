@@ -241,4 +241,170 @@ export const mailboxSound = {
     osc.stop(now + 0.48)
     overtone.stop(now + 0.48)
   },
+
+  /** 2. 猫咪颤音打招呼「咪噜～ / Brrr-meow」 */
+  catChirp(enabled: boolean) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (ctx.state !== 'running') return
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const lfo = ctx.createOscillator()
+    const lfoGain = ctx.createGain()
+    const filter = ctx.createBiquadFilter()
+    const gain = ctx.createGain()
+
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(480, now)
+    osc.frequency.exponentialRampToValueAtTime(860, now + 0.28)
+    osc.frequency.exponentialRampToValueAtTime(740, now + 0.36)
+
+    // 28Hz 喉咙颤音
+    lfo.type = 'sine'
+    lfo.frequency.value = 28
+    lfoGain.gain.value = 46
+    lfo.connect(lfoGain)
+    lfoGain.connect(osc.frequency)
+
+    filter.type = 'bandpass'
+    filter.Q.value = 1.5
+    filter.frequency.setValueAtTime(1250, now)
+
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.04)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38)
+
+    osc.connect(filter)
+    filter.connect(gain)
+    gain.connect(ctx.destination)
+
+    lfo.start(now)
+    osc.start(now)
+    lfo.stop(now + 0.4)
+    osc.stop(now + 0.4)
+  },
+
+  /** 3. 超治愈呼噜噜「呼噜呼噜～」 */
+  catPurr(enabled: boolean) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (ctx.state !== 'running') return
+
+    const now = ctx.currentTime
+    const duration = 0.78
+    const osc = ctx.createOscillator()
+    const sub = ctx.createOscillator()
+    const lfo = ctx.createOscillator()
+    const lfoGain = ctx.createGain()
+    const masterGain = ctx.createGain()
+
+    osc.type = 'sawtooth'
+    osc.frequency.value = 82
+    sub.type = 'sine'
+    sub.frequency.value = 54
+
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 240
+
+    // 24Hz 呼噜脉冲调制
+    lfo.type = 'sine'
+    lfo.frequency.value = 24
+    lfoGain.gain.value = 0.065
+
+    masterGain.gain.setValueAtTime(0.0001, now)
+    masterGain.gain.linearRampToValueAtTime(0.11, now + 0.14)
+    masterGain.gain.setValueAtTime(0.11, now + duration - 0.18)
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+
+    lfo.connect(lfoGain)
+    lfoGain.connect(masterGain.gain)
+    osc.connect(filter)
+    sub.connect(filter)
+    filter.connect(masterGain)
+    masterGain.connect(ctx.destination)
+
+    lfo.start(now)
+    osc.start(now)
+    sub.start(now)
+    lfo.stop(now + duration + 0.02)
+    osc.stop(now + duration + 0.02)
+    sub.stop(now + duration + 0.02)
+  },
+
+  /** 4. 撒娇双连短叫「喵呜！喵呜！」 */
+  catShortMew(enabled: boolean) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (ctx.state !== 'running') return
+
+    const playSingle = (delay: number, base: number) => {
+      const t = ctx.currentTime + delay
+      const osc = ctx.createOscillator()
+      const filter = ctx.createBiquadFilter()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(base, t)
+      osc.frequency.exponentialRampToValueAtTime(base * 1.48, t + 0.08)
+      osc.frequency.exponentialRampToValueAtTime(base * 1.15, t + 0.17)
+
+      filter.type = 'bandpass'
+      filter.Q.value = 1.7
+      filter.frequency.setValueAtTime(base * 2.1, t)
+
+      gain.gain.setValueAtTime(0.0001, t)
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.025)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.19)
+
+      osc.connect(filter)
+      filter.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(t)
+      osc.stop(t + 0.21)
+    }
+
+    playSingle(0, 660)
+    playSingle(0.2, 740)
+  },
+
+  /** 5. 软绵绵小哈欠「啊呜～」 */
+  catYawn(enabled: boolean) {
+    if (!enabled) return
+    const ctx = getAudioContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (ctx.state !== 'running') return
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const filter = ctx.createBiquadFilter()
+    const gain = ctx.createGain()
+
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(760, now)
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.18)
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.52)
+
+    filter.type = 'bandpass'
+    filter.Q.value = 1.2
+    filter.frequency.setValueAtTime(1100, now)
+    filter.frequency.exponentialRampToValueAtTime(560, now + 0.52)
+
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.08)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.54)
+
+    osc.connect(filter)
+    filter.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 0.56)
+  },
 }

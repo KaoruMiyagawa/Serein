@@ -4,15 +4,52 @@ import { mailboxSound, readSoundEnabled } from './mailboxSound'
 import type { PetAccessory, PetCoat, PetExpression } from './types'
 import './Pet.css'
 
-const AWAKE_LINES = [
-  '喵～今天也要好好抱抱对方',
-  '喵呜…摸得很舒服呀',
-  '喵！看到你打开沉沦啦',
-  '呼噜噜～今天也要温柔一点哦',
-  '喵～小猫正在巡逻小屋呢',
-]
+type PetAction = 'idle' | 'walk' | 'zoomies' | 'stretch' | 'hop' | 'roll' | 'groom' | 'nap'
+type CatVoice = 'meow' | 'chirp' | 'purr' | 'shortMew' | 'yawn'
 
-type PetAction = 'idle' | 'walk' | 'stretch' | 'hop'
+const TAP_REACTIONS: {
+  voice: CatVoice
+  action: PetAction
+  expression: PetExpression
+  note: string
+  line: string
+}[] = [
+  {
+    voice: 'meow',
+    action: 'hop',
+    expression: 'happy',
+    note: '♪',
+    line: '喵～今天也要好好抱抱对方',
+  },
+  {
+    voice: 'chirp',
+    action: 'hop',
+    expression: 'happy',
+    note: '♫',
+    line: '咪噜～小猫跑来贴贴啦！',
+  },
+  {
+    voice: 'purr',
+    action: 'stretch',
+    expression: 'happy',
+    note: '♥',
+    line: '呼噜呼噜…摸得太舒服啦',
+  },
+  {
+    voice: 'shortMew',
+    action: 'roll',
+    expression: 'happy',
+    note: '✨',
+    line: '喵呜！喵呜！打个滚给你看～',
+  },
+  {
+    voice: 'yawn',
+    action: 'groom',
+    expression: 'sleep',
+    note: '~',
+    line: '啊呜～洗完脸陪你发会儿呆',
+  },
+]
 
 type PetProps = {
   isNight: boolean
@@ -35,6 +72,21 @@ function getStageBounds() {
   return { minX: stageLeft, maxX: Math.max(stageLeft + 40, stageRight) }
 }
 
+function playCatVoice(voice: CatVoice) {
+  const enabled = readSoundEnabled()
+  if (voice === 'meow') {
+    mailboxSound.catMeow(enabled, 0.94 + Math.random() * 0.18)
+  } else if (voice === 'chirp') {
+    mailboxSound.catChirp(enabled)
+  } else if (voice === 'purr') {
+    mailboxSound.catPurr(enabled)
+  } else if (voice === 'shortMew') {
+    mailboxSound.catShortMew(enabled)
+  } else {
+    mailboxSound.catYawn(enabled)
+  }
+}
+
 export default function Pet({
   isNight,
   hasUnread,
@@ -47,11 +99,12 @@ export default function Pet({
   const [tapBubble, setTapBubble] = useState('')
   const [tapExpression, setTapExpression] = useState<PetExpression | null>(null)
   const [isMeowing, setIsMeowing] = useState(false)
+  const [meowNote, setMeowNote] = useState('♪')
   const [meowTick, setMeowTick] = useState(0)
   const [squishKey, setSquishKey] = useState(0)
   const [dismissedSignalId, setDismissedSignalId] = useState(0)
 
-  // 实时自主活动状态：水平位置、朝向、当前动作（漫步/伸懒腰/小跳/坐着）
+  // 实时自主活动状态：水平位置、朝向、7 种日常动作
   const [posX, setPosX] = useState<number>(() => getStageBounds().maxX)
   const [bottomOffset, setBottomOffset] = useState(96)
   const [facing, setFacing] = useState<'left' | 'right'>('left')
@@ -61,6 +114,7 @@ export default function Pet({
 
   const tapTimerRef = useRef<number | null>(null)
   const meowTimerRef = useRef<number | null>(null)
+  const reactionIdxRef = useRef(0)
   const posXRef = useRef(posX)
   const dragActiveRef = useRef(false)
   const dragRef = useRef<{
@@ -76,7 +130,6 @@ export default function Pet({
     posXRef.current = posX
   }, [posX])
 
-  // 窗口缩放时保持小猫在舞台范围内
   useEffect(() => {
     const onResize = () => {
       const { minX, maxX } = getStageBounds()
@@ -86,13 +139,36 @@ export default function Pet({
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  // 实时自主行为循环：每隔几秒散步巡逻、伸懒腰或开心小跳
+  // 实时自主行为循环：漫步 / 跑酷冲刺 / 打滚 / 伸懒腰 / 洗脸舔爪 / 小跳 / 小憩
   useEffect(() => {
-    if (isNight) return
-
     let disposed = false
     let loopTimer: number | null = null
     let settleTimer: number | null = null
+
+    const moveCat = (isZoomie: boolean) => {
+      const { minX, maxX } = getStageBounds()
+      const safeMin = minX + 96
+      const range = Math.max(40, maxX - safeMin)
+      const current = posXRef.current
+      let target = safeMin + Math.random() * range
+      if (Math.abs(target - current) < 56) {
+        target = current > (safeMin + maxX) / 2 ? safeMin + 10 : maxX - 8
+      }
+      const distance = Math.abs(target - current)
+      const duration = isZoomie
+        ? Math.round(Math.max(520, Math.min(980, distance * 4.5)))
+        : Math.round(Math.max(1100, Math.min(2500, distance * 11)))
+
+      setFacing(target < current ? 'left' : 'right')
+      setWalkMs(duration)
+      setAction(isZoomie ? 'zoomies' : 'walk')
+      setPosX(target)
+
+      settleTimer = window.setTimeout(() => {
+        if (!disposed) setAction('idle')
+      }, duration + 60)
+      return duration
+    }
 
     const scheduleNext = (delayMs: number) => {
       loopTimer = window.setTimeout(() => {
@@ -102,48 +178,67 @@ export default function Pet({
           return
         }
 
-        const roll = Math.random()
-        if (roll < 0.6) {
-          // 自主漫步到舞台另一处（避开最左下角「+ 记一笔」区域）
-          const { minX, maxX } = getStageBounds()
-          const safeMin = minX + 96
-          const range = Math.max(40, maxX - safeMin)
-          const current = posXRef.current
-          let target = safeMin + Math.random() * range
-          if (Math.abs(target - current) < 52) {
-            target = current > (safeMin + maxX) / 2 ? safeMin + 12 : maxX - 8
+        if (isNight) {
+          // 深夜偶尔伸个懒腰或打盹
+          const next = Math.random() < 0.7 ? 'nap' : 'stretch'
+          setAction(next)
+          if (next === 'stretch') {
+            settleTimer = window.setTimeout(() => {
+              if (!disposed) setAction('nap')
+            }, 1400)
           }
-          const distance = Math.abs(target - current)
-          const duration = Math.round(Math.max(1100, Math.min(2600, distance * 11)))
+          scheduleNext(7000 + Math.random() * 4000)
+          return
+        }
 
-          setFacing(target < current ? 'left' : 'right')
-          setWalkMs(duration)
-          setAction('walk')
-          setPosX(target)
-
+        const roll = Math.random()
+        if (roll < 0.34) {
+          const dur = moveCat(false)
+          scheduleNext(dur + 3000 + Math.random() * 2800)
+        } else if (roll < 0.46) {
+          // 突发猫猫跑酷！
+          const dur = moveCat(true)
+          scheduleNext(dur + 3400 + Math.random() * 2800)
+        } else if (roll < 0.58) {
+          // 原地打滚撒娇
+          setAction('roll')
           settleTimer = window.setTimeout(() => {
             if (!disposed) setAction('idle')
-          }, duration + 60)
-          scheduleNext(duration + 3600 + Math.random() * 3400)
-        } else if (roll < 0.82) {
-          // 伸个懒腰
+          }, 920)
+          scheduleNext(3800 + Math.random() * 2800)
+        } else if (roll < 0.72) {
+          // 舔爪洗脸
+          setAction('groom')
+          settleTimer = window.setTimeout(() => {
+            if (!disposed) setAction('idle')
+          }, 1560)
+          scheduleNext(4200 + Math.random() * 2800)
+        } else if (roll < 0.84) {
+          // 伸个大懒腰
           setAction('stretch')
           settleTimer = window.setTimeout(() => {
             if (!disposed) setAction('idle')
-          }, 1400)
-          scheduleNext(4600 + Math.random() * 3200)
-        } else {
-          // 开心小跳两下
+          }, 1420)
+          scheduleNext(4000 + Math.random() * 2800)
+        } else if (roll < 0.93) {
+          // 开心小跳
           setAction('hop')
           settleTimer = window.setTimeout(() => {
             if (!disposed) setAction('idle')
           }, 1360)
-          scheduleNext(4200 + Math.random() * 3200)
+          scheduleNext(3800 + Math.random() * 2600)
+        } else {
+          // 趴下打个小盹
+          setAction('nap')
+          settleTimer = window.setTimeout(() => {
+            if (!disposed) setAction('idle')
+          }, 4200)
+          scheduleNext(5200 + Math.random() * 2600)
         }
       }, delayMs)
     }
 
-    scheduleNext(2600)
+    scheduleNext(2200)
 
     return () => {
       disposed = true
@@ -170,7 +265,14 @@ export default function Pet({
   const signalActive = Boolean(signalId && signalText && signalId !== dismissedSignalId)
   const bubble = tapBubble || (signalActive ? signalText : '')
   const expression: PetExpression =
-    tapExpression ?? (signalActive ? signalExpression : isNight ? 'sleep' : action === 'hop' ? 'happy' : 'awake')
+    tapExpression ??
+    (signalActive
+      ? signalExpression
+      : isNight || action === 'nap'
+        ? 'sleep'
+        : action === 'hop' || action === 'roll'
+          ? 'happy'
+          : 'awake')
   const isHappy = expression === 'happy' || isMeowing
   const showMail = hasUnread && !isHappy && expression !== 'sleep'
 
@@ -178,30 +280,33 @@ export default function Pet({
     if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current)
     if (meowTimerRef.current) window.clearTimeout(meowTimerRef.current)
 
-    // 每次点击发出自然音高微调的软萌猫叫
-    const naturalPitch = 0.94 + Math.random() * 0.2
-    mailboxSound.catMeow(readSoundEnabled(), naturalPitch)
+    // 轮播 5 种不同猫叫（喵～ / 咪噜颤音 / 呼噜噜 / 喵呜双连叫 / 小哈欠）+ 对应动作
+    const reaction = TAP_REACTIONS[reactionIdxRef.current % TAP_REACTIONS.length]
+    reactionIdxRef.current += 1
 
-    setAction('idle')
+    playCatVoice(reaction.voice)
+
+    setAction(reaction.action)
     setSquishKey((k) => k + 1)
     setIsMeowing(true)
+    setMeowNote(reaction.note)
     setMeowTick((k) => k + 1)
 
     if (isNight) {
-      setTapBubble('喵呜…夜深啦，早点睡哦 🌙')
-      setTapExpression('happy')
+      setTapBubble('啊呜…夜深啦，早点睡哦 🌙')
+      setTapExpression('sleep')
     } else if (hasUnread) {
-      setTapBubble('喵～有你的新悄悄话或信件 💌')
+      setTapBubble('咪噜～有你的新悄悄话或信件 💌')
       setTapExpression('happy')
     } else {
-      const nextLine = AWAKE_LINES[Math.floor(Math.random() * AWAKE_LINES.length)]
-      setTapBubble(nextLine)
-      setTapExpression('happy')
+      setTapBubble(reaction.line)
+      setTapExpression(reaction.expression)
     }
 
     meowTimerRef.current = window.setTimeout(() => {
       setIsMeowing(false)
-    }, 880)
+      setAction('idle')
+    }, 1050)
 
     tapTimerRef.current = window.setTimeout(() => {
       setTapBubble('')
@@ -270,11 +375,19 @@ export default function Pet({
   const buttonMotionClass =
     action === 'walk'
       ? 'is-walking'
-      : action === 'stretch'
-        ? 'is-stretching'
-        : isHappy
-          ? 'is-happy'
-          : 'is-idle'
+      : action === 'zoomies'
+        ? 'is-zoomies'
+        : action === 'stretch'
+          ? 'is-stretching'
+          : action === 'roll'
+            ? 'is-rolling'
+            : action === 'groom'
+              ? 'is-grooming'
+              : action === 'nap'
+                ? 'is-napping'
+                : isHappy
+                  ? 'is-happy'
+                  : 'is-idle'
 
   return (
     <div
@@ -284,16 +397,16 @@ export default function Pet({
       {bubble && <div className="pet-bubble">{bubble}</div>}
       <button
         key={squishKey}
-        className={`pet-button ${buttonMotionClass} ${squishKey > 0 ? 'is-squish' : ''}`}
+        className={`pet-button ${buttonMotionClass} ${squishKey > 0 && action !== 'roll' ? 'is-squish' : ''}`}
         type="button"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        aria-label="点击听像素小猫喵一声，或拖动它"
+        aria-label="点击听像素小猫不同叫声和动作，或拖动它"
       >
         {isMeowing && (
           <span key={meowTick} className="pet-meow-note" aria-hidden="true">
-            ♪
+            {meowNote}
           </span>
         )}
         <div className={`pet-sprite-flip ${facing === 'left' ? 'face-left' : ''}`}>
