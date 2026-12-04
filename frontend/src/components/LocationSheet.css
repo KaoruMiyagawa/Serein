@@ -45,6 +45,10 @@
   z-index: 1;
 }
 
+.loc-map-canvas.is-night .leaflet-tile-pane {
+  filter: invert(92%) hue-rotate(180deg) brightness(0.9) contrast(0.92) saturate(0.85);
+}
+
 .loc-map-empty {
   position: absolute;
   inset: 0;
@@ -87,10 +91,12 @@
 }
 
 .serein-pin-core.me {
+  --pin-ring: #d47f6a;
   background: linear-gradient(135deg, #d47f6a, #b25c4b);
 }
 
 .serein-pin-core.partner {
+  --pin-ring: #7a9481;
   background: linear-gradient(135deg, #8aa791, #617d68);
 }
 
@@ -99,8 +105,8 @@
   position: absolute;
   inset: -7px;
   border-radius: 50%;
-  border: 2px solid currentColor;
-  opacity: 0.45;
+  border: 2px solid var(--pin-ring, #c47664);
+  opacity: 0.55;
   animation: loc-pin-pulse 2.2s ease-out infinite;
 }
 

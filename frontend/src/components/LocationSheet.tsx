@@ -70,10 +70,11 @@ export function LocationSheet({
         zoomControl: false,
         attributionControl: false,
       })
-      const tileUrl = isNight
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-      L.tileLayer(tileUrl, { subdomains: 'abcd', maxZoom: 18 }).addTo(map)
+      // 使用高德公开中文矢量瓦片（国内秒开、中文街道地标清晰），深夜模式通过 CSS 滤镜自适应暗色底图
+      L.tileLayer(
+        'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+        { subdomains: '1234', maxZoom: 18 },
+      ).addTo(map)
       layerGroupRef.current = L.layerGroup().addTo(map)
       mapInstanceRef.current = map
     }
@@ -90,7 +91,7 @@ export function LocationSheet({
       points.push(pos)
       const icon = L.divIcon({
         className: 'serein-map-pin',
-        html: `<div class="serein-pin-core me" style="color:#d47f6a">${myChar}</div>`,
+        html: `<div class="serein-pin-core me">${myChar}</div>`,
         iconSize: [34, 34],
         iconAnchor: [17, 17],
       })
@@ -113,7 +114,7 @@ export function LocationSheet({
       points.push(pos)
       const icon = L.divIcon({
         className: 'serein-map-pin',
-        html: `<div class="serein-pin-core partner" style="color:#7a9481">TA</div>`,
+        html: `<div class="serein-pin-core partner">TA</div>`,
         iconSize: [34, 34],
         iconAnchor: [17, 17],
       })
@@ -270,7 +271,7 @@ export function LocationSheet({
         </div>
 
         <div className="loc-map-frame">
-          <div ref={mapContainerRef} className="loc-map-canvas" />
+          <div ref={mapContainerRef} className={`loc-map-canvas ${isNight ? 'is-night' : ''}`} />
           {!hasAnyCoords && (
             <div className="loc-map-empty">
               <strong>地图正等着你们点亮</strong>
