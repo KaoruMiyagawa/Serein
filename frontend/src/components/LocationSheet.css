@@ -1,0 +1,192 @@
+/* ==========================================================================
+   Serein LocationSheet — 极简双人距离地图与隐私控制抽屉
+   ========================================================================== */
+
+.loc-sheet-panel {
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+
+.loc-distance-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--s-soft);
+}
+
+.loc-distance-val {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--s-text);
+  line-height: 1.15;
+}
+
+.loc-distance-sub {
+  font-size: 12px;
+  color: var(--s-muted);
+}
+
+.loc-map-frame {
+  position: relative;
+  width: 100%;
+  height: 248px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--s-border);
+  background: var(--s-soft);
+}
+
+.loc-map-canvas {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.loc-map-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+  background: var(--s-soft);
+  color: var(--s-muted);
+  font-size: 13px;
+}
+
+.loc-map-empty strong {
+  color: var(--s-text);
+  font-size: 15px;
+}
+
+/* 自定义双人地图标记点 */
+.serein-map-pin {
+  background: transparent;
+  border: 0;
+}
+
+.serein-pin-core {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  border: 2.5px solid #fffdf9;
+  box-shadow: 0 8px 18px rgba(42, 28, 22, 0.34);
+}
+
+.serein-pin-core.me {
+  background: linear-gradient(135deg, #d47f6a, #b25c4b);
+}
+
+.serein-pin-core.partner {
+  background: linear-gradient(135deg, #8aa791, #617d68);
+}
+
+.serein-pin-core::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0.45;
+  animation: loc-pin-pulse 2.2s ease-out infinite;
+}
+
+@keyframes loc-pin-pulse {
+  0% { transform: scale(0.85); opacity: 0.65; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+.loc-status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.loc-person-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--s-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.loc-person-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--s-text);
+}
+
+.loc-person-meta {
+  font-size: 11px;
+  color: var(--s-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loc-sync-form {
+  display: flex;
+  gap: 8px;
+}
+
+.loc-sync-form .s-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.loc-privacy-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--s-soft);
+}
+
+.loc-privacy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.loc-privacy-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.loc-privacy-copy span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--s-text);
+}
+
+.loc-privacy-copy small {
+  font-size: 11px;
+  color: var(--s-muted);
+}
+
+.loc-error-tip {
+  margin: 0;
+  font-size: 12px;
+  color: var(--s-accent);
+  text-align: center;
+}

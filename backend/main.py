@@ -1,4 +1,6 @@
+import math
 import os
+import random
 import secrets
 import string
 from collections import defaultdict
@@ -28,6 +30,7 @@ from models import (
     Mood,
     SpaceMember,
     User,
+    UserLocation,
     Wish,
     utc_now,
 )
@@ -43,6 +46,8 @@ from schemas import (
     DailyQuestionResponse,
     LetterCreate,
     LetterResponse,
+    LocationPointResponse,
+    LocationUpdateInput,
     MemoryCreate,
     MemoryResponse,
     MemoryUpdate,
@@ -56,6 +61,7 @@ from schemas import (
     ProfileUpdate,
     SpaceCreate,
     SpaceJoin,
+    SpaceLocationsResponse,
     SpaceResponse,
     SpaceUpdate,
     TokenResponse,
@@ -1270,6 +1276,122 @@ async def update_pet_style(
         },
     )
     return updated
+
+
+# ===== 5. 位置共享（支持精确/模糊位置、一键暂停与实时距离计算） =====
+def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6_371_000.0
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
+def apply_fuzzy_offset(lat: float, lon: float) -> tuple[float, float]:
+    # 约 380m ~ 580m 随机方向偏移，保护精确门牌同时保留大概区域与距离感
+    distance_m = random.uniform(380.0, 580.0)
+    angle = random.uniform(0.0, math.tau)
+    d_lat = (distance_m * math.cos(angle)) / 111_320.0
+    cos_lat = max(0.15, math.cos(math.radians(lat)))
+    d_lon = (distance_m * math.sin(angle)) / (111_320.0 * cos_lat)
+    return (
+        max(-89.9, min(89.9, round(lat + d_lat, 5))),
+        max(-179.9, min(179.9, round(lon + d_lon, 5))),
+    )
+
+
+def build_space_locations(db: Session, space_id: int, user_id: int) -> SpaceLocationsResponse:
+    rows = db.scalars(select(UserLocation).where(UserLocation.space_id == space_id)).all()
+    my_row = next((r for r in rows if r.user_id == user_id), None)
+    partner_row = next((r for r in rows if r.user_id != user_id), None)
+
+    my_point = LocationPointResponse.model_validate(my_row) if my_row else None
+    partner_point: LocationPointResponse | None = None
+    if partner_row and partner_row.sharing_enabled and partner_row.latitude is not None and partner_row.longitude is not None:
+        partner_point = LocationPointResponse.model_validate(partner_row)
+
+    distance_meters: float | None = None
+    if (
+        my_point
+        and my_point.sharing_enabled
+        and my_point.latitude is not None
+        and my_point.longitude is not None
+        and partner_point
+        and partner_point.latitude is not None
+        and partner_point.longitude is not None
+    ):
+        distance_meters = round(
+            haversine_meters(
+                my_point.latitude,
+                my_point.longitude,
+                partner_point.latitude,
+                partner_point.longitude,
+            ),
+            1,
+        )
+
+    return SpaceLocationsResponse(
+        my_location=my_point,
+        partner_location=partner_point,
+        distance_meters=distance_meters,
+    )
+
+
+@app.get("/locations/me", response_model=SpaceLocationsResponse)
+def get_my_space_locations(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+    return build_space_locations(db, space.id, user.id)
+
+
+@app.post("/locations/me", response_model=SpaceLocationsResponse)
+async def update_my_location(
+    payload: LocationUpdateInput,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    space = get_user_space(db, user.id)
+    if not space:
+        raise HTTPException(status_code=404, detail="请先加入情侣空间")
+
+    record = db.scalar(
+        select(UserLocation).where(
+            and_(UserLocation.space_id == space.id, UserLocation.user_id == user.id)
+        )
+    )
+    if not record:
+        record = UserLocation(space_id=space.id, user_id=user.id)
+        db.add(record)
+
+    record.sharing_enabled = payload.sharing_enabled
+    record.fuzzy_mode = payload.fuzzy_mode
+    if payload.label is not None:
+        clean_label = payload.label.strip()
+        record.label = clean_label or None
+
+    if not payload.sharing_enabled:
+        record.latitude = None
+        record.longitude = None
+        record.accuracy = None
+    elif payload.latitude is not None and payload.longitude is not None:
+        lat, lon = payload.latitude, payload.longitude
+        if payload.fuzzy_mode:
+            lat, lon = apply_fuzzy_offset(lat, lon)
+        record.latitude = lat
+        record.longitude = lon
+        record.accuracy = payload.accuracy
+
+    record.updated_at = utc_now()
+    db.commit()
+
+    await ws_manager.broadcast(space.id, {"type": "location_update", "user_id": user.id})
+    return build_space_locations(db, space.id, user.id)
 
 
 @app.get("/hello")

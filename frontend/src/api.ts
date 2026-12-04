@@ -100,3 +100,22 @@ export async function apiRequest<T>(
   }
   return data as T
 }
+
+export function formatDistanceLabel(meters: number | null | undefined): string {
+  if (meters === null || meters === undefined || Number.isNaN(meters)) return ''
+  if (meters < 120) return `就在彼此身边 ${Math.max(1, Math.round(meters))} m`
+  if (meters < 1000) return `相距 ${Math.round(meters)} m`
+  if (meters < 100_000) return `相距 ${(meters / 1000).toFixed(1)} km`
+  return `相距 ${Math.round(meters / 1000)} km`
+}
+
+export function formatRelativeTime(iso: string | undefined): string {
+  if (!iso) return '未更新'
+  const ms = parseUtcTimestamp(iso)
+  if (Number.isNaN(ms)) return '刚刚'
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  if (diffSec < 60) return '刚刚'
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`
+  return `${Math.floor(diffSec / 86400)} 天前`
+}

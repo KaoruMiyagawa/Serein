@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -188,3 +188,22 @@ class DailyQuestionAnswer(Base):
     question_date: Mapped[date] = mapped_column(Date, index=True)
     answer: Mapped[str] = mapped_column(String(400))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class UserLocation(Base):
+    # 情侣位置共享：每人每个空间保存最新一条位置状态，支持随时暂停与模糊保护。
+    __tablename__ = "user_locations"
+    __table_args__ = (
+        UniqueConstraint("space_id", "user_id", name="uq_location_space_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    accuracy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    label: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    sharing_enabled: Mapped[bool] = mapped_column(default=True)
+    fuzzy_mode: Mapped[bool] = mapped_column(default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

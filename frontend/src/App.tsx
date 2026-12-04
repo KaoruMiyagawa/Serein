@@ -13,6 +13,7 @@ import {
 import { AuthFormView, SpaceBindView } from './components/AuthView'
 import { CatSplashIntro } from './components/CatSplashIntro'
 import { ChatTab } from './components/ChatTab'
+import { LocationSheet, type LocationUpdatePayload } from './components/LocationSheet'
 import {
   MailboxStudio,
   type MailboxInitialMode,
@@ -39,6 +40,7 @@ import {
   type PetCoat,
   type PetExpression,
   type PetStatus,
+  type SpaceLocations,
   type SpaceMessage,
   type TabKey,
   type TimeAtmosphere,
@@ -80,6 +82,8 @@ function App() {
   const [letters, setLetters] = useState<Letter[]>([])
   const [wishes, setWishes] = useState<Wish[]>([])
   const [dailyQuestion, setDailyQuestion] = useState<DailyQuestion | null>(null)
+  const [locations, setLocations] = useState<SpaceLocations | null>(null)
+  const [locationSheetOpen, setLocationSheetOpen] = useState(false)
   const [petStatus, setPetStatus] = useState<PetStatus>({
     pet_coat: 'ginger',
     pet_accessory: 'none',
@@ -149,18 +153,29 @@ function App() {
   }, [])
 
   const loadSpaceData = useCallback(async (token: string) => {
-    const [checkInData, anniversaryData, messageData, moodData, memoryData, letterData, wishData, questionData, petData] =
-      await Promise.all([
-        apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
-        apiRequest<Anniversary[]>('/anniversaries/me', {}, token).catch(() => []),
-        apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => []),
-        apiRequest<Mood[]>('/moods/today', {}, token).catch(() => []),
-        apiRequest<Memory[]>('/memories/me', {}, token).catch(() => []),
-        apiRequest<Letter[]>('/letters/me', {}, token).catch(() => []),
-        apiRequest<Wish[]>('/wishes/me', {}, token).catch(() => []),
-        apiRequest<DailyQuestion>('/daily-question/today', {}, token).catch(() => null),
-        apiRequest<PetStatus>('/pet/status', {}, token).catch(() => null),
-      ])
+    const [
+      checkInData,
+      anniversaryData,
+      messageData,
+      moodData,
+      memoryData,
+      letterData,
+      wishData,
+      questionData,
+      petData,
+      locationData,
+    ] = await Promise.all([
+      apiRequest<TodayCheckIn>('/checkins/today', {}, token).catch(() => null),
+      apiRequest<Anniversary[]>('/anniversaries/me', {}, token).catch(() => []),
+      apiRequest<SpaceMessage[]>('/messages/me', {}, token).catch(() => []),
+      apiRequest<Mood[]>('/moods/today', {}, token).catch(() => []),
+      apiRequest<Memory[]>('/memories/me', {}, token).catch(() => []),
+      apiRequest<Letter[]>('/letters/me', {}, token).catch(() => []),
+      apiRequest<Wish[]>('/wishes/me', {}, token).catch(() => []),
+      apiRequest<DailyQuestion>('/daily-question/today', {}, token).catch(() => null),
+      apiRequest<PetStatus>('/pet/status', {}, token).catch(() => null),
+      apiRequest<SpaceLocations>('/locations/me', {}, token).catch(() => null),
+    ])
     if (checkInData) setTodayCheckIn(checkInData)
     setAnniversaries(anniversaryData)
     setMessages(messageData)
@@ -170,6 +185,7 @@ function App() {
     setWishes(wishData)
     if (questionData) setDailyQuestion(questionData)
     if (petData) setPetStatus(petData)
+    if (locationData) setLocations(locationData)
   }, [])
 
   const loadSpace = useCallback(
@@ -391,6 +407,20 @@ function App() {
             if (payload.user_id !== user.id) {
               triggerPet('另一半帮小猫换了新装扮，喵～ ✨', 'happy')
             }
+          } else if (payload.type === 'location_update') {
+            apiRequest<SpaceLocations>('/locations/me', {}, token)
+              .then((data) => {
+                setLocations(data)
+                if (payload.user_id !== user.id && data.partner_location) {
+                  triggerPet(
+                    data.partner_location.label
+                      ? `TA 更新了位置：${data.partner_location.label} 📍`
+                      : '另一半刚刚更新了位置 📍',
+                    'happy',
+                  )
+                }
+              })
+              .catch(() => {})
           }
         } catch {
           // 忽略无法解析的帧
@@ -498,6 +528,8 @@ function App() {
     setLetters([])
     setWishes([])
     setDailyQuestion(null)
+    setLocations(null)
+    setLocationSheetOpen(false)
     setWardrobeOpen(false)
     setMailboxOpen(false)
     setUnreadMessages(0)
@@ -1187,6 +1219,33 @@ function App() {
     }
   }
 
+  async function handleUpdateLocation(payload: LocationUpdatePayload) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const updated = await apiRequest<SpaceLocations>(
+        '/locations/me',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+        token,
+      )
+      setLocations(updated)
+      if (!payload.sharing_enabled) {
+        showToast('已暂停共享我的位置')
+      } else {
+        showToast(payload.fuzzy_mode ? '已以模糊模式同步此刻位置 📍' : '已同步此刻位置给 TA 📍')
+      }
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '位置同步失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   return (
     <div className="serein-shell" data-atmosphere={activeAtmosphere}>
       {splashVisible && (
@@ -1271,6 +1330,7 @@ function App() {
                 atmosphere={activeAtmosphere}
                 todayCheckIn={todayCheckIn}
                 dailyQuestion={dailyQuestion}
+                locations={locations}
                 moods={moods}
                 anniversaries={anniversaries}
                 messages={messages}
@@ -1281,6 +1341,7 @@ function App() {
                 onSaveMood={handleSaveMood}
                 onAnswerDailyQuestion={handleAnswerDailyQuestion}
                 onPokePartner={handlePokePartner}
+                onOpenLocationSheet={() => setLocationSheetOpen(true)}
                 onJumpTab={handleSelectTab}
                 onOpenMailbox={handleOpenMailbox}
               />
@@ -1376,6 +1437,16 @@ function App() {
             isSubmitting={isSubmitting}
             onClose={() => setWardrobeOpen(false)}
             onUpdateStyle={handleUpdatePetStyle}
+          />
+
+          <LocationSheet
+            open={locationSheetOpen}
+            isNight={activeAtmosphere === 'night'}
+            user={user}
+            locations={locations}
+            isSubmitting={isSubmitting}
+            onClose={() => setLocationSheetOpen(false)}
+            onUpdateLocation={handleUpdateLocation}
           />
 
           <MailboxStudio

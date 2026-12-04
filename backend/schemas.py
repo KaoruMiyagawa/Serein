@@ -138,6 +138,38 @@ class DailyQuestionResponse(BaseModel):
     unlocked: bool = False
 
 
+class LocationUpdateInput(BaseModel):
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0, le=100000)
+    label: str | None = Field(default=None, max_length=80)
+    sharing_enabled: bool = True
+    fuzzy_mode: bool = False
+
+
+class LocationPointResponse(BaseModel):
+    user_id: int
+    latitude: float | None = None
+    longitude: float | None = None
+    accuracy: float | None = None
+    label: str | None = None
+    sharing_enabled: bool = True
+    fuzzy_mode: bool = False
+    updated_at: datetime
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: datetime) -> str:
+        return serialize_utc_datetime(value)
+
+    model_config = {"from_attributes": True}
+
+
+class SpaceLocationsResponse(BaseModel):
+    my_location: LocationPointResponse | None = None
+    partner_location: LocationPointResponse | None = None
+    distance_meters: float | None = None
+
+
 class DailyCheckInInput(BaseModel):
     note: str | None = Field(default=None, max_length=200)
 

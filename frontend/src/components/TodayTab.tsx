@@ -1,5 +1,11 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
-import { getDaysFromAnniversary, getGreetingCopy, getTodayDisplayLabel } from '../api'
+import {
+  formatDistanceLabel,
+  formatRelativeTime,
+  getDaysFromAnniversary,
+  getGreetingCopy,
+  getTodayDisplayLabel,
+} from '../api'
 import {
   MOOD_OPTIONS,
   getMoodEmoji,
@@ -8,6 +14,7 @@ import {
   type DailyQuestion,
   type Letter,
   type Mood,
+  type SpaceLocations,
   type SpaceMessage,
   type TabKey,
   type TimeAtmosphere,
@@ -29,6 +36,7 @@ type TodayTabProps = {
   atmosphere: TimeAtmosphere
   todayCheckIn: TodayCheckIn | null
   dailyQuestion: DailyQuestion | null
+  locations: SpaceLocations | null
   moods: Mood[]
   anniversaries: Anniversary[]
   messages: SpaceMessage[]
@@ -39,6 +47,7 @@ type TodayTabProps = {
   onSaveMood: (moodType: string, note: string) => Promise<void>
   onAnswerDailyQuestion: (answer: string) => Promise<void>
   onPokePartner: () => Promise<void>
+  onOpenLocationSheet: () => void
   onJumpTab: (tab: TabKey) => void
   onOpenMailbox: (mode: 'mailbox' | 'compose' | 'open-letter', letterId?: number) => void
 }
@@ -48,6 +57,7 @@ export function TodayTab({
   atmosphere,
   todayCheckIn,
   dailyQuestion,
+  locations,
   moods,
   anniversaries,
   messages,
@@ -58,6 +68,7 @@ export function TodayTab({
   onSaveMood,
   onAnswerDailyQuestion,
   onPokePartner,
+  onOpenLocationSheet,
   onJumpTab,
   onOpenMailbox,
 }: TodayTabProps) {
@@ -176,6 +187,23 @@ export function TodayTab({
           </button>
         </div>
       </div>
+
+      {/* 极简一行距离胶囊（不占版面，点开查看双人互动地图与隐私开关） */}
+      <button type="button" className="location-strip-pill" onClick={onOpenLocationSheet}>
+        <span className="location-strip-left">
+          <span aria-hidden="true">📍</span>
+          <span>
+            {locations?.distance_meters !== null && locations?.distance_meters !== undefined
+              ? `${formatDistanceLabel(locations.distance_meters)}${
+                  locations.partner_location?.label ? ` · TA ${locations.partner_location.label}` : ''
+                }`
+              : locations?.partner_location
+                ? `TA ${formatRelativeTime(locations.partner_location.updated_at)}更新了位置`
+                : '位置共享 · 点击同步此刻位置或报平安'}
+          </span>
+        </span>
+        <span className="location-strip-action">看地图 ›</span>
+      </button>
 
       {/* 动态时段问候 */}
       <div className="greeting-block">

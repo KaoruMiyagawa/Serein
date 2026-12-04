@@ -103,6 +103,23 @@ export type DailyQuestion = {
   unlocked: boolean
 }
 
+export type LocationPoint = {
+  user_id: number
+  latitude: number | null
+  longitude: number | null
+  accuracy: number | null
+  label: string | null
+  sharing_enabled: boolean
+  fuzzy_mode: boolean
+  updated_at: string
+}
+
+export type SpaceLocations = {
+  my_location: LocationPoint | null
+  partner_location: LocationPoint | null
+  distance_meters: number | null
+}
+
 export type Letter = {
   id: number
   sender_id: number
