@@ -8,11 +8,17 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 # 从 backend/.env 读取数据库地址和密码。
 load_dotenv()
 
-database_url = os.getenv("DATABASE_URL")
+database_url = (os.getenv("DATABASE_URL") or "").strip()
 
 if not database_url:
     # 没有数据库配置时，启动阶段就明确报错。
     raise RuntimeError("缺少 DATABASE_URL，请在 backend/.env 中配置数据库连接")
+
+# 兼容 Neon / Supabase / Render 提供的 postgres:// 或 postgresql:// 连接串，统一走 psycopg3 驱动。
+if database_url.startswith("postgres://"):
+    database_url = "postgresql+psycopg://" + database_url[len("postgres://"):]
+elif database_url.startswith("postgresql://"):
+    database_url = "postgresql+psycopg://" + database_url[len("postgresql://"):]
 
 
 class Base(DeclarativeBase):

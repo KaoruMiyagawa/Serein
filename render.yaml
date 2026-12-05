@@ -9,7 +9,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
-        value: sqlite:///./serein.db
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS

@@ -241,12 +241,16 @@ def database_health_check():
 @app.post("/auth/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: AuthInput, db: Session = Depends(get_db)):
     # payload 是前端传来的账号和密码，db 是本次请求的数据库会话。
-    existing_user = db.scalar(select(User).where(User.login == payload.login))
+    normalized_login = payload.login.strip()
+    if len(normalized_login) < 3:
+        raise HTTPException(status_code=400, detail="账号至少需要 3 个字符")
+
+    existing_user = db.scalar(select(User).where(User.login == normalized_login))
     if existing_user:
         raise HTTPException(status_code=400, detail="该账号已经注册")
 
     # 密码先加密，再保存到数据库，不能保存明文密码。
-    user = User(login=payload.login, password_hash=hash_password(payload.password))
+    user = User(login=normalized_login, password_hash=hash_password(payload.password))
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -256,7 +260,8 @@ def register(payload: AuthInput, db: Session = Depends(get_db)):
 @app.post("/auth/login", response_model=TokenResponse)
 def login(payload: AuthInput, db: Session = Depends(get_db)):
     # 先查询账号，再验证密码。
-    user = db.scalar(select(User).where(User.login == payload.login))
+    normalized_login = payload.login.strip()
+    user = db.scalar(select(User).where(User.login == normalized_login))
     if not user or not user.password_hash or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="账号或密码不正确")
     return {
