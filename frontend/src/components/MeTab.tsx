@@ -15,11 +15,6 @@ const ATMOSPHERE_OPTIONS: { value: AtmospherePreference; label: string }[] = [
   { value: 'night', label: '深夜' },
 ]
 
-const DEFAULT_OAUTH_PROVIDERS: OAuthProviderStatus[] = [
-  { provider: 'wechat', label: '微信', enabled: false, mode: 'unconfigured' },
-  { provider: 'qq', label: 'QQ', enabled: false, mode: 'unconfigured' },
-]
-
 type MeTabProps = {
   user: User
   space: CoupleSpace
@@ -73,7 +68,9 @@ export function MeTab({
   const avatarChar = (user.nickname || user.login).slice(0, 1)
   const hasPassword = user.has_password !== false
   const boundProviders = user.bound_providers ?? []
-  const providers = oauthProviders.length > 0 ? oauthProviders : DEFAULT_OAUTH_PROVIDERS
+  const visibleProviders = oauthProviders.filter(
+    (item) => item.enabled || boundProviders.includes(item.provider),
+  )
 
   function toggle(section: 'profile' | 'space' | 'password' | 'oauth') {
     setExpanded((current) => (current === section ? 'none' : section))
@@ -229,51 +226,53 @@ export function MeTab({
           <small>再看一遍 ›</small>
         </button>
 
-        <button className="settings-row" type="button" onClick={() => toggle('oauth')}>
-          <span>微信 / QQ 绑定</span>
-          <small>{boundProviders.length > 0 ? `已绑 ${boundProviders.length} 项` : '去绑定'} ›</small>
-        </button>
-        {expanded === 'oauth' && (
-          <div className="settings-expand oauth-bind-list">
-            {providers.map((item) => {
-              const isBound = boundProviders.includes(item.provider)
-              return (
-                <div key={item.provider} className="oauth-bind-item">
-                  <div>
-                    <strong>{item.label}</strong>
-                    <small>
-                      {isBound
-                        ? '已绑定'
-                        : item.mode === 'mock'
-                          ? '未绑定 · 本地模拟'
-                          : item.enabled
-                            ? '未绑定'
-                            : '待配置开放平台'}
-                    </small>
-                  </div>
-                  {isBound ? (
-                    <button
-                      className="mini-pill-btn"
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => onUnbindOAuth(item.provider)}
-                    >
-                      解绑
-                    </button>
-                  ) : (
-                    <button
-                      className="mini-pill-btn"
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => onBindOAuth(item.provider)}
-                    >
-                      去绑定
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+        {visibleProviders.length > 0 && (
+          <>
+            <button className="settings-row" type="button" onClick={() => toggle('oauth')}>
+              <span>微信 / QQ 绑定</span>
+              <small>{boundProviders.length > 0 ? `已绑 ${boundProviders.length} 项` : '去绑定'} ›</small>
+            </button>
+            {expanded === 'oauth' && (
+              <div className="settings-expand oauth-bind-list">
+                {visibleProviders.map((item) => {
+                  const isBound = boundProviders.includes(item.provider)
+                  return (
+                    <div key={item.provider} className="oauth-bind-item">
+                      <div>
+                        <strong>{item.label}</strong>
+                        <small>
+                          {isBound
+                            ? '已绑定'
+                            : item.mode === 'mock'
+                              ? '未绑定 · 本地模拟'
+                              : '未绑定'}
+                        </small>
+                      </div>
+                      {isBound ? (
+                        <button
+                          className="mini-pill-btn"
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => onUnbindOAuth(item.provider)}
+                        >
+                          解绑
+                        </button>
+                      ) : (
+                        <button
+                          className="mini-pill-btn"
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => onBindOAuth(item.provider)}
+                        >
+                          去绑定
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </>
         )}
 
         <button className="settings-row" type="button" onClick={() => toggle('password')}>
