@@ -12,7 +12,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import and_, inspect, or_, select, text
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,7 @@ from models import (
     Message,
     Mood,
     SpaceMember,
+    StoredImage,
     User,
     UserLocation,
     Wish,
@@ -672,7 +673,15 @@ async def create_memory_with_image(
         raise HTTPException(status_code=400, detail="图片不能超过 5MB")
 
     filename = f"{uuid4().hex}{allowed_types[image.content_type]}"
-    (UPLOAD_DIR / filename).write_bytes(file_bytes)
+    db.add(
+        StoredImage(
+            space_id=space.id,
+            category="memory",
+            filename=filename,
+            content_type=image.content_type,
+            data=file_bytes,
+        )
+    )
     memory = Memory(
         space_id=space.id,
         user_id=user.id,
@@ -725,6 +734,22 @@ def get_memory_image(
     if not memory:
         raise HTTPException(status_code=404, detail="图片不存在或无权访问")
 
+    stored = db.scalar(
+        select(StoredImage).where(
+            and_(
+                StoredImage.space_id == space.id,
+                StoredImage.category == "memory",
+                StoredImage.filename == filename,
+            )
+        )
+    )
+    if stored:
+        return Response(
+            content=stored.data,
+            media_type=stored.content_type,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+
     upload_root = UPLOAD_DIR.resolve()
     file_path = (upload_root / filename).resolve()
     if file_path.parent != upload_root or not file_path.is_file():
@@ -775,6 +800,18 @@ def delete_memory(
         raise HTTPException(status_code=404, detail="回忆不存在")
 
     filename = extract_memory_filename(memory.image_url)
+    if filename:
+        stored = db.scalar(
+            select(StoredImage).where(
+                and_(
+                    StoredImage.space_id == space.id,
+                    StoredImage.category == "memory",
+                    StoredImage.filename == filename,
+                )
+            )
+        )
+        if stored:
+            db.delete(stored)
     db.delete(memory)
     db.commit()
 
@@ -894,7 +931,15 @@ async def create_letter_with_image(
         raise HTTPException(status_code=400, detail="图片不能超过 5MB")
 
     filename = f"{uuid4().hex}{allowed_types[image.content_type]}"
-    (LETTER_UPLOAD_DIR / filename).write_bytes(file_bytes)
+    db.add(
+        StoredImage(
+            space_id=space.id,
+            category="letter",
+            filename=filename,
+            content_type=image.content_type,
+            data=file_bytes,
+        )
+    )
 
     letter = Letter(
         space_id=space.id,
@@ -940,6 +985,22 @@ def get_letter_image(
     )
     if not letter:
         raise HTTPException(status_code=404, detail="图片不存在或无权访问")
+
+    stored = db.scalar(
+        select(StoredImage).where(
+            and_(
+                StoredImage.space_id == space.id,
+                StoredImage.category == "letter",
+                StoredImage.filename == filename,
+            )
+        )
+    )
+    if stored:
+        return Response(
+            content=stored.data,
+            media_type=stored.content_type,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     upload_root = LETTER_UPLOAD_DIR.resolve()
     file_path = (upload_root / filename).resolve()
@@ -999,6 +1060,18 @@ def delete_letter(
         raise HTTPException(status_code=404, detail="信件不存在")
 
     filename = extract_letter_filename(letter.image_url)
+    if filename:
+        stored = db.scalar(
+            select(StoredImage).where(
+                and_(
+                    StoredImage.space_id == space.id,
+                    StoredImage.category == "letter",
+                    StoredImage.filename == filename,
+                )
+            )
+        )
+        if stored:
+            db.delete(stored)
     db.delete(letter)
     db.commit()
 

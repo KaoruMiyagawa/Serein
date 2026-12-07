@@ -6,6 +6,7 @@ import {
   ATMOSPHERE_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
   apiRequest,
+  compressImageForUpload,
   getAutoAtmosphere,
   getWebSocketUrl,
   parseUtcTimestamp,
@@ -744,11 +745,12 @@ function App() {
     try {
       let data: Memory
       if (payload.file) {
+        const compressed = await compressImageForUpload(payload.file)
         const formData = new FormData()
         formData.append('title', payload.title)
         formData.append('content', payload.content)
         formData.append('memory_date', payload.date)
-        formData.append('image', payload.file)
+        formData.append('image', compressed)
         data = await apiRequest<Memory>('/memories/upload', { method: 'POST', body: formData }, token)
       } else {
         data = await apiRequest<Memory>(
@@ -1014,6 +1016,7 @@ function App() {
     try {
       let created: Letter
       if (payload.file) {
+        const compressed = await compressImageForUpload(payload.file)
         const formData = new FormData()
         formData.append('title', payload.title)
         formData.append('content', payload.content)
@@ -1022,7 +1025,7 @@ function App() {
         formData.append('paper_theme', payload.paper_theme)
         formData.append('stamp_type', payload.stamp_type)
         if (payload.unlock_at) formData.append('unlock_at', payload.unlock_at)
-        formData.append('image', payload.file)
+        formData.append('image', compressed)
         created = await apiRequest<Letter>(
           '/letters/with-image',
           { method: 'POST', body: formData },

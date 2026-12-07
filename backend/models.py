@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, LargeBinary, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -207,3 +207,16 @@ class UserLocation(Base):
     sharing_enabled: Mapped[bool] = mapped_column(default=True)
     fuzzy_mode: Mapped[bool] = mapped_column(default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class StoredImage(Base):
+    # 将压缩后的回忆照片与信件配图直接持久化到数据库，避免 Render 临时磁盘重启后裂图。
+    __tablename__ = "stored_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    space_id: Mapped[int] = mapped_column(ForeignKey("couple_spaces.id"), index=True)
+    category: Mapped[str] = mapped_column(String(20), index=True)  # "memory" | "letter"
+    filename: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    content_type: Mapped[str] = mapped_column(String(50))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
