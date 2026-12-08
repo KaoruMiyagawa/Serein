@@ -7,24 +7,25 @@
   --dur-base: 260ms;
   --dur-slow: 380ms;
 
-  --s-bg: #f8f4ee;
-  --s-outer-bg: #ebe5dc;
-  --s-glow-1: rgba(238, 187, 152, 0.36);
-  --s-glow-2: rgba(214, 154, 134, 0.22);
-  --s-surface: rgba(255, 253, 249, 0.86);
-  --s-surface-solid: #fffdf9;
-  --s-soft: #f2e8df;
-  --s-border: rgba(92, 72, 58, 0.08);
-  --s-text: #382e28;
-  --s-muted: #8c7f75;
-  --s-accent: #c47664;
-  --s-accent-soft: rgba(196, 118, 100, 0.12);
-  --s-accent-deep: #a95d4c;
-  --s-sage: #7a9481;
-  --s-nav-bg: rgba(255, 252, 248, 0.88);
-  --s-bubble-me: #e9c5b9;
-  --s-bubble-partner: #f2e9e1;
-  --s-card-grad: linear-gradient(135deg, #c97d6b 0%, #b56556 100%);
+  /* 默认：清晨 · 晨雾清蓝与朝露微光 */
+  --s-bg: #eef4f8;
+  --s-outer-bg: #dce7f0;
+  --s-glow-1: rgba(148, 204, 234, 0.46);
+  --s-glow-2: rgba(246, 202, 174, 0.32);
+  --s-surface: rgba(250, 253, 255, 0.88);
+  --s-surface-solid: #fafdff;
+  --s-soft: #e1ecf5;
+  --s-border: rgba(46, 78, 104, 0.09);
+  --s-text: #243442;
+  --s-muted: #6c8092;
+  --s-accent: #4e80a8;
+  --s-accent-soft: rgba(78, 128, 168, 0.13);
+  --s-accent-deep: #3c698d;
+  --s-sage: #5c9086;
+  --s-nav-bg: rgba(247, 251, 255, 0.9);
+  --s-bubble-me: #cfe3f2;
+  --s-bubble-partner: #e4eef6;
+  --s-card-grad: linear-gradient(135deg, #699cc4 0%, #4a7ca6 100%);
 
   min-height: 100dvh;
   background: var(--s-outer-bg);
@@ -36,43 +37,45 @@
 }
 
 .serein-shell[data-atmosphere='afternoon'] {
-  --s-bg: #f6f4ef;
-  --s-outer-bg: #e9e6df;
-  --s-glow-1: rgba(220, 206, 188, 0.38);
-  --s-glow-2: rgba(178, 196, 180, 0.24);
-  --s-surface: rgba(255, 255, 253, 0.88);
-  --s-surface-solid: #fffffd;
-  --s-soft: #efeae2;
-  --s-border: rgba(82, 71, 60, 0.08);
-  --s-text: #332d28;
-  --s-muted: #8a8279;
-  --s-accent: #b86f62;
-  --s-accent-soft: rgba(184, 111, 98, 0.11);
-  --s-accent-deep: #9e594d;
+  /* 午后 · 暖阳奶油与浅杏日光 */
+  --s-bg: #f9f4ea;
+  --s-outer-bg: #ede4d5;
+  --s-glow-1: rgba(244, 200, 144, 0.42);
+  --s-glow-2: rgba(186, 206, 184, 0.28);
+  --s-surface: rgba(255, 253, 248, 0.88);
+  --s-surface-solid: #fffdf8;
+  --s-soft: #f2e9da;
+  --s-border: rgba(94, 74, 54, 0.09);
+  --s-text: #382e26;
+  --s-muted: #8c7d6e;
+  --s-accent: #c47a56;
+  --s-accent-soft: rgba(196, 122, 86, 0.13);
+  --s-accent-deep: #a86140;
   --s-sage: #768f7d;
-  --s-nav-bg: rgba(252, 251, 248, 0.9);
-  --s-bubble-me: #e8c7be;
-  --s-bubble-partner: #efeae2;
-  --s-card-grad: linear-gradient(135deg, #be7668 0%, #a55d51 100%);
+  --s-nav-bg: rgba(255, 252, 246, 0.9);
+  --s-bubble-me: #edd0bc;
+  --s-bubble-partner: #f2eadc;
+  --s-card-grad: linear-gradient(135deg, #d18962 0%, #b46a4a 100%);
 }
 
 .serein-shell[data-atmosphere='sunset'] {
-  --s-bg: #f5ede8;
-  --s-outer-bg: #e9ded8;
-  --s-glow-1: rgba(226, 152, 134, 0.34);
-  --s-glow-2: rgba(186, 146, 158, 0.24);
-  --s-surface: rgba(255, 250, 247, 0.86);
-  --s-surface-solid: #fffaf7;
-  --s-soft: #f0e1da;
-  --s-border: rgba(102, 68, 60, 0.09);
-  --s-text: #3a2a26;
-  --s-muted: #917a74;
-  --s-accent: #be6b5e;
-  --s-accent-soft: rgba(190, 107, 94, 0.13);
-  --s-accent-deep: #9f5246;
+  /* 傍晚 · 落日玫瑰与暮色晚霞 */
+  --s-bg: #f6e9e4;
+  --s-outer-bg: #e9d5ce;
+  --s-glow-1: rgba(236, 138, 120, 0.42);
+  --s-glow-2: rgba(182, 136, 168, 0.3);
+  --s-surface: rgba(255, 249, 246, 0.86);
+  --s-surface-solid: #fff9f6;
+  --s-soft: #f0ddd6;
+  --s-border: rgba(108, 66, 62, 0.1);
+  --s-text: #3b2826;
+  --s-muted: #937572;
+  --s-accent: #c26258;
+  --s-accent-soft: rgba(194, 98, 88, 0.14);
+  --s-accent-deep: #a24a42;
   --s-sage: #7e8f82;
-  --s-nav-bg: rgba(255, 249, 245, 0.88);
-  --s-bubble-me: #e8bfb5;
+  --s-nav-bg: rgba(255, 248, 244, 0.88);
+  --s-bubble-me: #eab9b0;
   --s-bubble-partner: #f2e4de;
   --s-card-grad: linear-gradient(135deg, #c67264 0%, #9f5858 100%);
 }
@@ -511,6 +514,8 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
+  overflow: hidden;
+  padding: 0;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -518,6 +523,13 @@
   font-weight: 600;
   background: var(--s-accent-soft);
   color: var(--s-accent);
+}
+
+.capsule-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .capsule-avatar.partner {
@@ -2313,6 +2325,50 @@
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+.me-avatar-btn {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.me-avatar-btn:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.me-avatar-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--s-surface-solid);
+  border: 1px solid var(--s-border);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.me-profile-info {
+  min-width: 0;
+}
+
+.me-avatar-actions {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.text-btn.muted-link {
+  color: var(--s-muted);
 }
 
 .me-avatar {

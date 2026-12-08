@@ -220,3 +220,15 @@ class StoredImage(Base):
     content_type: Mapped[str] = mapped_column(String(50))
     data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class UserAvatar(Base):
+    # 存储用户上传的裁剪压缩头像，每个用户仅保留最新一条记录。
+    __tablename__ = "user_avatars"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    filename: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    content_type: Mapped[str] = mapped_column(String(50))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

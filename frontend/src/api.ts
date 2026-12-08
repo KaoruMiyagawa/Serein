@@ -81,6 +81,52 @@ export function getGreetingCopy(atmosphere: TimeAtmosphere, displayName: string)
   }
 }
 
+export function resolveAvatarUrl(url?: string | null): string | null {
+  if (!url) return null
+  if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url
+  return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`
+}
+
+export async function compressAvatarForUpload(file: File, size = 320, quality = 0.82): Promise<File> {
+  if (!file.type.startsWith('image/')) return file
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('图片解码失败'))
+      el.src = objectUrl
+    })
+    const { naturalWidth: w, naturalHeight: h } = img
+    if (!w || !h) return file
+
+    const side = Math.min(w, h)
+    const sx = Math.floor((w - side) / 2)
+    const sy = Math.floor((h - side) / 2)
+    const target = Math.min(size, side)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = target
+    canvas.height = target
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, target, target)
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, target, target)
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', quality),
+    )
+    if (!blob) return file
+    return new File([blob], 'avatar.jpg', { type: 'image/jpeg' })
+  } catch {
+    return file
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
+
 export async function compressImageForUpload(
   file: File,
   maxDimension = 1080,

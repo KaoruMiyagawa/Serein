@@ -6,6 +6,7 @@ import {
   ATMOSPHERE_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
   apiRequest,
+  compressAvatarForUpload,
   compressImageForUpload,
   getAutoAtmosphere,
   getWebSocketUrl,
@@ -870,6 +871,39 @@ function App() {
     }
   }
 
+  async function handleUploadAvatar(file: File) {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const cropped = await compressAvatarForUpload(file)
+      const formData = new FormData()
+      formData.append('image', cropped)
+      const data = await apiRequest<User>('/auth/me/avatar', { method: 'POST', body: formData }, token)
+      setUser(data)
+      showToast('头像已更新 ✨')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '头像上传失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!token) return
+    setIsSubmitting(true)
+    try {
+      const data = await apiRequest<User>('/auth/me/avatar', { method: 'DELETE' }, token)
+      setUser(data)
+      showToast('已恢复默认文字头像')
+    } catch (requestError) {
+      showToast(requestError instanceof Error ? requestError.message : '操作失败', true)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   async function handleUpdateSpaceName(nextName: string) {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (!token) return
@@ -1330,6 +1364,8 @@ function App() {
             {activeTab === 'today' && (
               <TodayTab
                 user={user}
+                partnerNickname={space.partner_nickname}
+                partnerAvatarUrl={space.partner_avatar_url}
                 atmosphere={activeAtmosphere}
                 todayCheckIn={todayCheckIn}
                 dailyQuestion={dailyQuestion}
@@ -1395,6 +1431,8 @@ function App() {
                 isSubmitting={isSubmitting}
                 onChangeAtmosphere={handleChangeAtmosphere}
                 onUpdateNickname={handleUpdateNickname}
+                onUploadAvatar={handleUploadAvatar}
+                onRemoveAvatar={handleRemoveAvatar}
                 onUpdateSpaceName={handleUpdateSpaceName}
                 onRegenerateInvite={handleRegenerateInvite}
                 onChangePassword={handleChangePassword}

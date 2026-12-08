@@ -5,6 +5,7 @@ import {
   getDaysFromAnniversary,
   getGreetingCopy,
   getTodayDisplayLabel,
+  resolveAvatarUrl,
 } from '../api'
 import {
   MOOD_OPTIONS,
@@ -33,6 +34,8 @@ const SPARKLE_OFFSETS = [
 
 type TodayTabProps = {
   user: User
+  partnerNickname?: string | null
+  partnerAvatarUrl?: string | null
   atmosphere: TimeAtmosphere
   todayCheckIn: TodayCheckIn | null
   dailyQuestion: DailyQuestion | null
@@ -54,6 +57,8 @@ type TodayTabProps = {
 
 export function TodayTab({
   user,
+  partnerNickname,
+  partnerAvatarUrl,
   atmosphere,
   todayCheckIn,
   dailyQuestion,
@@ -85,6 +90,9 @@ export function TodayTab({
 
   const displayName = user.nickname || user.login
   const avatarChar = displayName.slice(0, 1)
+  const myAvatarSrc = resolveAvatarUrl(user.avatar_url)
+  const partnerAvatarSrc = resolveAvatarUrl(partnerAvatarUrl)
+  const partnerChar = partnerNickname ? partnerNickname.slice(0, 1) : 'TA'
   const greeting = getGreetingCopy(atmosphere, displayName)
 
   const myMood = moods.find((item) => item.user_id === user.id)
@@ -149,7 +157,9 @@ export function TodayTab({
       {/* 双人连接胶囊（轻点中间爱心或 TA 的头像可发送心跳轻拍） */}
       <div className="couple-capsule">
         <div className="capsule-person">
-          <div className="capsule-avatar">{avatarChar}</div>
+          <div className="capsule-avatar">
+            {myAvatarSrc ? <img src={myAvatarSrc} alt={displayName} /> : avatarChar}
+          </div>
           <div className="capsule-meta">
             <div className="capsule-name">
               我 · {myMood ? `${getMoodEmoji(myMood.mood_type)} ${getMoodLabel(myMood.mood_type)}` : '未记录'}
@@ -183,7 +193,7 @@ export function TodayTab({
             onClick={handlePokeClick}
             title="轻轻戳一下 TA"
           >
-            TA
+            {partnerAvatarSrc ? <img src={partnerAvatarSrc} alt={partnerNickname || '另一半'} /> : partnerChar}
           </button>
         </div>
       </div>

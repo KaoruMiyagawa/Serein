@@ -31,6 +31,7 @@ from models import (
     SpaceMember,
     StoredImage,
     User,
+    UserAvatar,
     UserLocation,
     Wish,
     utc_now,
@@ -286,6 +287,74 @@ def update_profile(payload: ProfileUpdate, user: User = Depends(get_current_user
     return user
 
 
+@app.post("/auth/me/avatar", response_model=UserResponse)
+async def upload_avatar(
+    image: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """上传并持久化用户头像（存入数据库，重登或重启不丢失）。"""
+    allowed_types = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+    if image.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="头像只支持 JPG、PNG、WEBP 图片")
+
+    file_bytes = await image.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="图片内容为空")
+    if len(file_bytes) > 3 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="头像图片不能超过 3MB")
+
+    filename = f"{uuid4().hex}{allowed_types[image.content_type]}"
+    existing = db.scalar(select(UserAvatar).where(UserAvatar.user_id == user.id))
+    if existing:
+        existing.filename = filename
+        existing.content_type = image.content_type
+        existing.data = file_bytes
+        existing.updated_at = utc_now()
+    else:
+        db.add(
+            UserAvatar(
+                user_id=user.id,
+                filename=filename,
+                content_type=image.content_type,
+                data=file_bytes,
+            )
+        )
+
+    user.avatar_url = f"/auth/avatars/{filename}"
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@app.delete("/auth/me/avatar", response_model=UserResponse)
+def remove_avatar(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = db.scalar(select(UserAvatar).where(UserAvatar.user_id == user.id))
+    if existing:
+        db.delete(existing)
+    user.avatar_url = None
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@app.get("/auth/avatars/{filename}")
+def get_avatar_image(filename: str, db: Session = Depends(get_db)):
+    if not filename or Path(filename).name != filename:
+        raise HTTPException(status_code=400, detail="非法的文件名")
+    avatar = db.scalar(select(UserAvatar).where(UserAvatar.filename == filename))
+    if not avatar:
+        raise HTTPException(status_code=404, detail="头像不存在")
+    return Response(
+        content=avatar.data,
+        media_type=avatar.content_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
+
 @app.patch("/auth/password")
 def change_password(payload: PasswordChange, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.has_password:
@@ -312,6 +381,21 @@ def get_user_space(db: Session, user_id: int) -> CoupleSpace | None:
     return db.get(CoupleSpace, membership.space_id)
 
 
+def serialize_space(db: Session, space: CoupleSpace, current_user_id: int) -> SpaceResponse:
+    partner_member = next((m for m in space.members if m.user_id != current_user_id), None)
+    partner = db.get(User, partner_member.user_id) if partner_member else None
+    return SpaceResponse(
+        id=space.id,
+        name=space.name,
+        invite_code=space.invite_code,
+        member_count=len(space.members),
+        pet_coat=space.pet_coat,
+        pet_accessory=space.pet_accessory,
+        partner_nickname=(partner.nickname or partner.login) if partner else None,
+        partner_avatar_url=partner.avatar_url if partner else None,
+    )
+
+
 @app.post("/spaces", response_model=SpaceResponse, status_code=status.HTTP_201_CREATED)
 def create_space(
     payload: SpaceCreate,
@@ -328,7 +412,7 @@ def create_space(
     db.add(SpaceMember(space_id=space.id, user_id=user.id))
     db.commit()
     db.refresh(space)
-    return space
+    return serialize_space(db, space, user.id)
 
 
 @app.post("/spaces/join", response_model=SpaceResponse)
@@ -352,7 +436,7 @@ async def join_space(
     db.commit()
     db.refresh(space)
     await ws_manager.broadcast(space.id, {"type": "space_joined", "member_count": len(space.members)})
-    return space
+    return serialize_space(db, space, user.id)
 
 
 @app.get("/spaces/me", response_model=SpaceResponse)
@@ -360,7 +444,7 @@ def my_space(user: User = Depends(get_current_user), db: Session = Depends(get_d
     space = get_user_space(db, user.id)
     if not space:
         raise HTTPException(status_code=404, detail="你还没有情侣空间")
-    return space
+    return serialize_space(db, space, user.id)
 
 
 @app.patch("/spaces/me", response_model=SpaceResponse)
@@ -371,7 +455,7 @@ def update_space(payload: SpaceUpdate, user: User = Depends(get_current_user), d
     space.name = payload.name.strip() if payload.name else None
     db.commit()
     db.refresh(space)
-    return space
+    return serialize_space(db, space, user.id)
 
 
 @app.post("/spaces/me/regenerate-invite", response_model=SpaceResponse)
@@ -382,7 +466,7 @@ def regenerate_invite(user: User = Depends(get_current_user), db: Session = Depe
     space.invite_code = create_invite_code(db)
     db.commit()
     db.refresh(space)
-    return space
+    return serialize_space(db, space, user.id)
 
 
 @app.get("/checkins/today", response_model=DailyCheckInResponse)

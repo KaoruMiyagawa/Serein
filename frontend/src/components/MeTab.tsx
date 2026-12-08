@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { resolveAvatarUrl } from '../api'
 import type {
   AtmospherePreference,
   CoupleSpace,
@@ -25,6 +26,8 @@ type MeTabProps = {
   isSubmitting: boolean
   onChangeAtmosphere: (pref: AtmospherePreference) => void
   onUpdateNickname: (nickname: string) => Promise<void>
+  onUploadAvatar: (file: File) => Promise<void>
+  onRemoveAvatar: () => Promise<void>
   onUpdateSpaceName: (spaceName: string) => Promise<void>
   onRegenerateInvite: () => Promise<void>
   onChangePassword: (oldPassword: string, newPassword: string) => Promise<void>
@@ -47,6 +50,8 @@ export function MeTab({
   isSubmitting,
   onChangeAtmosphere,
   onUpdateNickname,
+  onUploadAvatar,
+  onRemoveAvatar,
   onUpdateSpaceName,
   onRegenerateInvite,
   onChangePassword,
@@ -63,14 +68,28 @@ export function MeTab({
   const [spaceNameInput, setSpaceNameInput] = useState(space.name ?? '')
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const avatarInputRef = useRef<HTMLInputElement | null>(null)
 
   const displayName = user.nickname || '还没有昵称'
   const avatarChar = (user.nickname || user.login).slice(0, 1)
+  const avatarSrc = resolveAvatarUrl(user.avatar_url)
   const hasPassword = user.has_password !== false
   const boundProviders = user.bound_providers ?? []
   const visibleProviders = oauthProviders.filter(
     (item) => item.enabled || boundProviders.includes(item.provider),
   )
+
+  function handlePickAvatar() {
+    if (isSubmitting) return
+    avatarInputRef.current?.click()
+  }
+
+  async function handleAvatarFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    await onUploadAvatar(file)
+  }
 
   function toggle(section: 'profile' | 'space' | 'password' | 'oauth') {
     setExpanded((current) => (current === section ? 'none' : section))
@@ -102,16 +121,44 @@ export function MeTab({
     <div className="tab-stack">
       {/* 个人名片 */}
       <section className="s-card me-profile-card">
-        <div className="me-avatar serif-display">
-          {user.avatar_url ? (
-            <img src={user.avatar_url} alt={displayName} />
-          ) : (
-            avatarChar
-          )}
-        </div>
-        <div>
+        <button
+          type="button"
+          className="me-avatar-btn"
+          onClick={handlePickAvatar}
+          disabled={isSubmitting}
+          title="点击更换头像"
+          aria-label="点击更换头像"
+        >
+          <div className="me-avatar serif-display">
+            {avatarSrc ? <img src={avatarSrc} alt={displayName} /> : avatarChar}
+          </div>
+          <span className="me-avatar-badge" aria-hidden="true">📷</span>
+        </button>
+        <input
+          ref={avatarInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          style={{ display: 'none' }}
+          onChange={handleAvatarFileChange}
+        />
+        <div className="me-profile-info">
           <h2 className="serif-display">{displayName}</h2>
           <p>{space.name || '你们的小屋'} · {user.login}</p>
+          <div className="me-avatar-actions">
+            <button type="button" className="text-btn" onClick={handlePickAvatar} disabled={isSubmitting}>
+              {avatarSrc ? '更换头像' : '设置头像'}
+            </button>
+            {avatarSrc && (
+              <button
+                type="button"
+                className="text-btn muted-link"
+                onClick={() => void onRemoveAvatar()}
+                disabled={isSubmitting}
+              >
+                恢复默认
+              </button>
+            )}
+          </div>
         </div>
       </section>
 

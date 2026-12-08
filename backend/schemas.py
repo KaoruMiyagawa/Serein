@@ -84,6 +84,8 @@ class SpaceResponse(BaseModel):
     member_count: int = 1
     pet_coat: str = "ginger"
     pet_accessory: str = "none"
+    partner_nickname: str | None = None
+    partner_avatar_url: str | None = None
 
     model_config = {"from_attributes": True}
 
