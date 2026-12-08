@@ -7,25 +7,25 @@
   --dur-base: 260ms;
   --dur-slow: 380ms;
 
-  /* 默认：清晨 · 晨雾清蓝与朝露微光 */
-  --s-bg: #eef4f8;
-  --s-outer-bg: #dce7f0;
-  --s-glow-1: rgba(148, 204, 234, 0.46);
-  --s-glow-2: rgba(246, 202, 174, 0.32);
-  --s-surface: rgba(250, 253, 255, 0.88);
-  --s-surface-solid: #fafdff;
-  --s-soft: #e1ecf5;
-  --s-border: rgba(46, 78, 104, 0.09);
-  --s-text: #243442;
-  --s-muted: #6c8092;
-  --s-accent: #4e80a8;
-  --s-accent-soft: rgba(78, 128, 168, 0.13);
-  --s-accent-deep: #3c698d;
-  --s-sage: #5c9086;
-  --s-nav-bg: rgba(247, 251, 255, 0.9);
-  --s-bubble-me: #cfe3f2;
-  --s-bubble-partner: #e4eef6;
-  --s-card-grad: linear-gradient(135deg, #699cc4 0%, #4a7ca6 100%);
+  /* 默认：清晨 · 经典清透雾感暖白 */
+  --s-bg: #faf8f5;
+  --s-outer-bg: #efece7;
+  --s-glow-1: rgba(242, 204, 180, 0.34);
+  --s-glow-2: rgba(214, 168, 152, 0.2);
+  --s-surface: rgba(255, 254, 252, 0.9);
+  --s-surface-solid: #fffefc;
+  --s-soft: #f3ede6;
+  --s-border: rgba(92, 72, 58, 0.08);
+  --s-text: #382e28;
+  --s-muted: #8c7f75;
+  --s-accent: #c47664;
+  --s-accent-soft: rgba(196, 118, 100, 0.12);
+  --s-accent-deep: #a95d4c;
+  --s-sage: #7a9481;
+  --s-nav-bg: rgba(255, 253, 250, 0.9);
+  --s-bubble-me: #e9c5b9;
+  --s-bubble-partner: #f2e9e1;
+  --s-card-grad: linear-gradient(135deg, #c97d6b 0%, #b56556 100%);
 
   min-height: 100dvh;
   background: var(--s-outer-bg);
@@ -37,45 +37,45 @@
 }
 
 .serein-shell[data-atmosphere='afternoon'] {
-  /* 午后 · 暖阳奶油与浅杏日光 */
-  --s-bg: #f9f4ea;
-  --s-outer-bg: #ede4d5;
-  --s-glow-1: rgba(244, 200, 144, 0.42);
-  --s-glow-2: rgba(186, 206, 184, 0.28);
-  --s-surface: rgba(255, 253, 248, 0.88);
-  --s-surface-solid: #fffdf8;
-  --s-soft: #f2e9da;
-  --s-border: rgba(94, 74, 54, 0.09);
-  --s-text: #382e26;
-  --s-muted: #8c7d6e;
-  --s-accent: #c47a56;
-  --s-accent-soft: rgba(196, 122, 86, 0.13);
-  --s-accent-deep: #a86140;
-  --s-sage: #768f7d;
-  --s-nav-bg: rgba(255, 252, 246, 0.9);
-  --s-bubble-me: #edd0bc;
-  --s-bubble-partner: #f2eadc;
-  --s-card-grad: linear-gradient(135deg, #d18962 0%, #b46a4a 100%);
+  /* 午后 · 暖阳奶油与焦糖浅杏 */
+  --s-bg: #f4ebd8;
+  --s-outer-bg: #e6dac3;
+  --s-glow-1: rgba(240, 192, 124, 0.44);
+  --s-glow-2: rgba(176, 198, 168, 0.28);
+  --s-surface: rgba(255, 250, 240, 0.86);
+  --s-surface-solid: #fffaf0;
+  --s-soft: #eadcc4;
+  --s-border: rgba(102, 78, 48, 0.1);
+  --s-text: #3a2e22;
+  --s-muted: #8a7862;
+  --s-accent: #b97546;
+  --s-accent-soft: rgba(185, 117, 70, 0.14);
+  --s-accent-deep: #9b5d34;
+  --s-sage: #728c74;
+  --s-nav-bg: rgba(252, 246, 234, 0.9);
+  --s-bubble-me: #e8c7a6;
+  --s-bubble-partner: #ede0cb;
+  --s-card-grad: linear-gradient(135deg, #c98653 0%, #a5643c 100%);
 }
 
 .serein-shell[data-atmosphere='sunset'] {
-  /* 傍晚 · 落日玫瑰与暮色晚霞 */
-  --s-bg: #f6e9e4;
-  --s-outer-bg: #e9d5ce;
-  --s-glow-1: rgba(236, 138, 120, 0.42);
-  --s-glow-2: rgba(182, 136, 168, 0.3);
-  --s-surface: rgba(255, 249, 246, 0.86);
-  --s-surface-solid: #fff9f6;
-  --s-soft: #f0ddd6;
-  --s-border: rgba(108, 66, 62, 0.1);
-  --s-text: #3b2826;
-  --s-muted: #937572;
-  --s-accent: #c26258;
-  --s-accent-soft: rgba(194, 98, 88, 0.14);
-  --s-accent-deep: #a24a42;
+  /* 傍晚 · 落日玫瑰与暮色粉霞 */
+  --s-bg: #f3e2dc;
+  --s-outer-bg: #e4cdc6;
+  --s-glow-1: rgba(232, 132, 118, 0.42);
+  --s-glow-2: rgba(178, 130, 164, 0.32);
+  --s-surface: rgba(255, 247, 244, 0.85);
+  --s-surface-solid: #fff7f4;
+  --s-soft: #ecd6cf;
+  --s-border: rgba(112, 64, 60, 0.1);
+  --s-text: #3b2625;
+  --s-muted: #937270;
+  --s-accent: #be5d58;
+  --s-accent-soft: rgba(190, 93, 88, 0.15);
+  --s-accent-deep: #9c4643;
   --s-sage: #7e8f82;
-  --s-nav-bg: rgba(255, 248, 244, 0.88);
-  --s-bubble-me: #eab9b0;
+  --s-nav-bg: rgba(254, 245, 242, 0.88);
+  --s-bubble-me: #e7b3ab;
   --s-bubble-partner: #f2e4de;
   --s-card-grad: linear-gradient(135deg, #c67264 0%, #9f5858 100%);
 }
